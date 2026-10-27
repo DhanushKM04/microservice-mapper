@@ -58,6 +58,7 @@ class TargetAgent {
   private connectionTimer: NodeJS.Timeout | null = null;
   private recoveryTimer: NodeJS.Timeout | null = null;
   private rediscoveryTimer: NodeJS.Timeout | null = null;
+  private lastEagerRediscovery = 0;
   private recovering = false;
   private dead = false;
   private discoveredServices: any[] = [];
@@ -252,24 +253,30 @@ class TargetAgent {
         };
         this.registry.registerService(discoveredService);
 
-        const isPublic = svc.ports.some(p => (p as any).hostPort !== undefined);
-        const port0 = svc.ports.length > 0 ? (svc.ports[0] as any).containerPort : 80;
-        const endpointId = EndpointRegistry.makeEndpointId(this.targetId, svc.name, 'HTTP', port0);
-        const discoveredEndpoint: DiscoveredEndpoint = {
-          endpointId,
-          targetId: this.targetId,
-          serviceId: svc.serviceId,
-          serviceName: svc.name,
-          host: isPublic ? this.ec2Ip : `${svc.name}.internal`,
-          port: port0,
-          protocol: 'HTTP',
-          type: isPublic ? 'PUBLIC' : 'INTERNAL',
-          source: 'docker',
-          discoveryMethod: 'compose-config',
-          reachable: isPublic,
-          lastChecked: nowIso,
-        };
-        this.registry.registerEndpoint(discoveredEndpoint);
+        // The address a client can use is the PUBLISHED host port, not the container's own. Taking the container port
+        // pointed media-frontend (published as 8081, listening on 8080 inside) at nginx-thrift's 8080, so probes and
+        // traffic meant for it went to a different service.
+        const published = new Map<number, number>();
+        for (const p of svc.ports as any[]) if (p.hostPort !== undefined && !published.has(p.hostPort)) published.set(p.hostPort, p.containerPort);
+        const isPublic = published.size > 0;
+        const exposed: number[] = isPublic ? [...published.keys()] : [svc.ports.length > 0 ? (svc.ports[0] as any).containerPort : 80];
+        for (const port of exposed) {
+          const discoveredEndpoint: DiscoveredEndpoint = {
+            endpointId: EndpointRegistry.makeEndpointId(this.targetId, svc.name, 'HTTP', port),
+            targetId: this.targetId,
+            serviceId: svc.serviceId,
+            serviceName: svc.name,
+            host: isPublic ? this.ec2Ip : `${svc.name}.internal`,
+            port,
+            protocol: 'HTTP',
+            type: isPublic ? 'PUBLIC' : 'INTERNAL',
+            source: 'docker',
+            discoveryMethod: 'compose-config',
+            reachable: isPublic,
+            lastChecked: nowIso,
+          };
+          this.registry.registerEndpoint(discoveredEndpoint);
+        }
       }
 
       // Format dependencies for GraphStore
@@ -453,7 +460,8 @@ class TargetAgent {
       }
       if (this.prometheusUnavailableReason) return empty;
 
-      const snapshot = await this.prometheus.collect(300);
+      // 90 s, not 300: a window of five minutes kept a link red for five minutes after the fault had ended.
+      const snapshot = await this.prometheus.collect(90);
       for (const warn of snapshot.warnings) {
         if (this.seenWarnings.has(warn)) continue;
         this.seenWarnings.add(warn);
@@ -530,6 +538,12 @@ class TargetAgent {
         // Wrapped so that a failing optional source can never cost us the
         // Tier 0 metrics we already have in hand - the agentless path is the
         // one that has to keep working.
+        // A container with no matching service was recreated (restart, fault injection, compose up) since the last discovery pass. Look
+        // again now, at most every 15 s, instead of waiting up to three minutes: until then its calls cannot be scanned either.
+        if (metricsRes.warnings.some((w: string) => w.includes('has no matching discovered service')) && Date.now() - this.lastEagerRediscovery > 15_000) {
+          this.lastEagerRediscovery = Date.now();
+          try { await this.refreshDiscovery(currentConn); } catch (e: any) { this.log(`[Agent:${this.targetId}] Eager re-discovery failed: ${e.message}`); }
+        }
         const requestMetrics = await this.collectRequestMetrics(currentConn);
         const missing = await this.classifyMissingServices(currentConn, metricsRes.samples);
 

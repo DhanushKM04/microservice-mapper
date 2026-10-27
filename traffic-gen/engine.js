@@ -181,7 +181,8 @@ class VirtualUser {
           break;
         }
         const think = step.thinkTimeMs || cfg.defaultThinkTimeMs || [500, 1500];
-        await sleep(jitter(think[0], think[1]));
+        const scale = cfg.thinkScale > 0 ? cfg.thinkScale : 1;
+        await sleep(jitter(think[0] * scale, think[1] * scale));
       }
 
       this.engine.stats.recordWorkflowEnd(workflowId, abandoned);
@@ -191,6 +192,9 @@ class VirtualUser {
   async _runStep(workflow, step) {
     const cfg = this.engine.config;
     let path = step.path;
+    // A fresh value per request, for fields that must be unique each time (an idempotency key: reusing one makes the server replay the
+    // first answer instead of doing the work).
+    this.vars.uuid = randomUUID();
     // substitute extracted vars: /product/${slug}
     path = path.replace(/\$\{(\w+)\}/g, (_, k) => this.vars[k] ?? '');
 
@@ -198,9 +202,11 @@ class VirtualUser {
     // across every discovered service (http://host:8080/, http://host:9000/, …)
     // instead of only the one baseUrl, which is what "stress every endpoint"
     // needs in order to produce telemetry for all services at once.
-    const url = /^https?:\/\//i.test(path)
-      ? path
-      : cfg.baseUrl.replace(/\/$/, '') + path;
+    // `port` sends this step to another published port of the same host (DeathStarBench's media-frontend is on :8081
+    // while the entry point is :8080), so a service that no user journey passes through still gets real requests.
+    let base = cfg.baseUrl.replace(/\/$/, '');
+    if (step.port) { try { const u = new URL(base); u.port = String(step.port); base = u.origin; } catch { /* keep base */ } }
+    const url = /^https?:\/\//i.test(path) ? path : base + path;
     const method = step.method || 'GET';
     const started = Date.now();
     this.engine.stats.recordRequestStart();
@@ -211,7 +217,7 @@ class VirtualUser {
       const controller = new AbortController();
       const timeoutMs = step.timeoutMs || cfg.requestTimeoutMs || 8000;
       const timer = setTimeout(() => controller.abort(), timeoutMs);
-      const headers = { ...(step.headers || {}) };
+      const headers = resolveTemplate({ ...(step.headers || {}) }, this.vars);
       if (step.auth && cfg.auth?.username && cfg.auth?.password) {
         headers.authorization = `Basic ${Buffer.from(`${cfg.auth.username}:${cfg.auth.password}`).toString('base64')}`;
       }
