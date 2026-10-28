@@ -47,3 +47,15 @@ Tool added to the workflow: `plagiarism-review` (bgreenwell/claude-plugins), ins
 ## Limits
 
 No percentage from this review predicts the institutional checker's number. Passages flagged by any checker still need a manual read.
+
+## After rewording (second run, same scripts)
+
+I reworded the passages that overlapped most with `paper/main.tex`: 17 figure and table captions, the fault-injection paragraph and the case-study paragraph (Chapters 4 and 6), and ten methodology and results paragraphs (operating contracts, call directions, rule score and facts, early warning, systems, synthetic generator, measurement bugs, who-is-next, directions, trend forecast). No number, citation or cross-reference changed.
+
+| Measure (Part B against `paper/main.tex`) | Before | After |
+|---|---|---|
+| Common 8-grams | 1,578 | 741 |
+| Jaccard similarity of 8-grams | 5.65% | 2.55% |
+| Paragraphs with 50% or more overlap | 15 | 0 |
+
+Overlap with the repository wiki, README and study guide stays minimal (22 to 53 common 8-grams each). What remains against the paper is mostly standard terminology, formulas and numbers that the two documents share because they describe the same experiments.
