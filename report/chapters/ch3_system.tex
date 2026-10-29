@@ -7,7 +7,7 @@ A system is a set $S$ of $N$ services with a directed call graph. An edge $u \to
 \[
 x_s(t) \in (\mathbb{R} \cup \{\varnothing\})^{8},
 \]
-holding CPU, memory, CPU throttling, network in and out, request rate, error share and 95th-percentile latency. The symbol $\varnothing$ marks a metric that was not reported. It is never replaced by zero, as a stopped container must be distinguishable from an idle one. Each reading comes with a container state (running, paused, restarting, exited, detached).
+that hold CPU, memory, CPU throttling, network in and out, request rate, error share and 95th-percentile latency. A metric that was not reported is marked $\varnothing$ and is never set to zero, because a stopped container has to look different from an idle one. Each reading comes with a container state (running, paused, restarting, exited, detached).
 
 At time $t$ the pipeline must decide four things, using only readings up to $t$:
 \begin{enumerate}[label=(\roman*)]
@@ -19,7 +19,7 @@ At time $t$ the pipeline must decide four things, using only readings up to $t$:
 The pipeline must achieve this without labelled failures, without modifying any application, and fast enough for the decision window to finish well inside the 5\,s collection period.
 
 \section{Proposed Solution}
-The proposed system is an agent-assisted pipeline in a concrete sense. A \textbf{collector agent} observes the containers from outside the application. A \textbf{diagnosis assistant} turns those observations into a cause, a forecast of what fails next, a fault type, a runbook and an explanation the operator can check. Between the two sits the evidence-weighted dependency graph. Figure~\ref{fig:arch} shows the whole system, and Figure~\ref{fig:poll} illustrates one 5-second cycle.
+The system is built from two cooperating agents. The \textbf{collector agent} watches the containers from outside the application. The \textbf{diagnosis assistant} takes what the collector sees and produces a likely cause, a forecast of which services fail next, a fault type, a runbook and an explanation that the operator can verify. The evidence-weighted dependency graph connects them. Figure~\ref{fig:arch} gives the overall view and Figure~\ref{fig:poll} follows one 5-second cycle.
 
 The solution has seven steps, each described in Chapter~\ref{ch:method}.
 \begin{enumerate}
@@ -28,7 +28,7 @@ The solution has seven steps, each described in Chapter~\ref{ch:method}.
 \item Learn directions. Where the heuristic cannot determine who calls whom, vote over dynamic and structural signals.
 \item Detect. Judge each service against what the current load predicts for it, using its own recent past, with a robust rule layer beside the model. Treat container facts as evidence.
 \item Rank. Split each service's deviation into what its callees explain and what they do not; run a personalised random walk over the call graph; present facts first.
-\item Predict. Spread risk over the graph by using noisy-OR with edge probabilities learned from the system's own incidents; warn early about gradual faults.
+\item Predict. Spread risk over the graph by using noisy-OR \cite{pearl1988} with edge probabilities learned from the system's own incidents; warn early about gradual faults.
 \item Diagnose and explain. Classify the fault type, attach a short runbook, and show the evidence behind every number.
 \end{enumerate}
 

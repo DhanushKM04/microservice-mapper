@@ -25,6 +25,9 @@ for i, u in enumerate(units):
     if len(cuts) < 3 and acc + u['w'] / 2 >= target * (len(cuts) + 1) and u['level'] >= 1 and i > 0:
         cuts.append(i)
     acc += u['w']
+# keep the split boundaries the team already received
+PINNED = ['4.6.3 A load-aware model of normal', '5.8 Security Considerations', '6.1.12 Cost']
+cuts = [next(i for i, u in enumerate(units) if u['title'] == t) for t in PINNED]
 parts = []; prev = 0
 for c in cuts + [len(units)]:
     parts.append(units[prev:c]); prev = c

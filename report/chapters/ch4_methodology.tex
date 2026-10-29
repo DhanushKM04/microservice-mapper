@@ -12,7 +12,7 @@ The approach is a pipeline of small, separately testable models rather than one 
 \item learned call directions for pairs the heuristic cannot orient;
 \item a \textbf{hybrid detector} of a load-aware residual model and a robust rule layer, with container facts;
 \item a \textbf{ranker} built on a deviation decomposition and a personalised random walk;
-\item a \textbf{cascade model} with Beta--Binomial edge probabilities and noisy-OR risk, plus trend-based early warning and change-point alarms;
+\item a \textbf{cascade model} with Beta--Binomial edge probabilities \cite{gelman2013bda} and noisy-OR risk \cite{pearl1988}, plus trend-based early warning and change-point alarms;
 \item a \textbf{fault-type classifier} and runbook.
 \end{enumerate}
 The evaluation then replays recorded runs through the engines and scores them against a ledger that the engines never see.
@@ -47,7 +47,7 @@ Cost & Milliseconds per decision window on one core\\
 \paragraph{Two operating contracts.} Operators usually set a budget of false-alarm \emph{episodes} per fault-free hour. The budget alone can mislead: an alarm that never clears is still one episode, so an engine can stay within budget and be in alarm nearly all the time. That is why alarm time is reported as well. Our own earlier detector had few episodes yet spent 86\% of the real-system recordings in alarm, and the changes described in Section~\ref{sec:forest} brought that down to 5\%.
 
 \section{Tools, Equipment and Resources}
-The server and the dashboard ran on an Apple Mac mini with Node.js 22. The target hosts were AWS EC2 \texttt{c7i-flex.large} instances (2 vCPUs, 4\,GiB) in \texttt{ap-south-1} running Ubuntu, Docker and Docker Compose. For the live recordings of Section~\ref{sec:livedesign} both benches ran in Docker on one Linux machine. ShopFlow (13 services) and LedgerLine (12 services) were the applications under test; Sock Shop, a DeathStarBench social network and the OpenTelemetry demo served during development. \texttt{traffic-gen} and the benches' own generators supplied load, and the blind Fault Lab supplied faults. Matplotlib drew the figures, and \LaTeX\ and Mermaid typeset this report. Table~\ref{tab:env} lists the software stack.
+The server and the dashboard ran on an Apple Mac mini with Node.js 22. The target hosts were AWS EC2 \texttt{c7i-flex.large} instances (2 vCPUs, 4\,GiB) in \texttt{ap-south-1} running Ubuntu, Docker \cite{merkel2014docker} and Docker Compose. For the live recordings of Section~\ref{sec:livedesign} both benches ran in Docker on one Linux machine. ShopFlow (13 services) and LedgerLine (12 services) were the applications under test; Sock Shop, a DeathStarBench social network and the OpenTelemetry demo served during development. \texttt{traffic-gen} and the benches' own generators supplied load, and the blind Fault Lab supplied faults. Matplotlib drew the figures, and \LaTeX\ and Mermaid typeset this report. Table~\ref{tab:env} lists the software stack.
 
 \section{Experimental and Implementation Procedure}
 \begin{enumerate}
@@ -108,7 +108,7 @@ L(t) = \operatorname*{median}_{(s,f)\,\in\,\mathcal A(t)} \bigl( x_{s,f}(t) - r_
 \end{equation}
 where $\mathcal A(t)$ is the set of carrying signals, used only when at least two services contribute. A fault in a few services cannot move a median. $e^{L}$ is the factor by which the project's traffic changed, and the Detection engines page shows it.
 
-\paragraph{Response.} A signal may ignore the load (a message bus idling at the same rate) or follow it (a gateway). The project's own data set the slope $b_f$: a ridge regression of the shifts $d_{s,f}(\tau) = x_{s,f}(\tau) - r_{s,f}$ on $L(\tau)$ over the carrying signals in the stored window,
+\paragraph{Response.} A signal may ignore the load (a message bus idling at the same rate) or follow it (a gateway). The project's own data set the slope $b_f$: a ridge regression \cite{hoerl1970ridge} of the shifts $d_{s,f}(\tau) = x_{s,f}(\tau) - r_{s,f}$ on $L(\tau)$ over the carrying signals in the stored window,
 \begin{equation}
 b_f = \frac{\sum_{s,\tau} d_{s,f}(\tau)\,L(\tau) + \kappa\, b^{0}_f}{\sum_{s,\tau} L(\tau)^2 + \kappa},\qquad \kappa = 60,
 \end{equation}
@@ -122,7 +122,7 @@ the larger of the usual MAD spread and the distance to the 90th percentile in th
 \begin{equation}
 z_{s,f}(t) = \min_{b \in \{0,\, b_f\}} \frac{\bigl|\, x_{s,f}(t) - b L(t) - m^{(b)} \bigr|}{\sigma^{(b)}},
 \end{equation}
-so a signal counts as unusual only if \emph{neither} way of following the load explains it. When the load holds steady, both hypotheses agree and nothing is lost. Only increases of CPU, memory, throttling, errors and latency count, because less of them never signals a fault of the service itself and follows every restart; traffic counts in both directions. The service's level is
+so a signal is called unusual only when \emph{neither} way of following the load accounts for it. If the load is steady, the two hypotheses give the same answer and nothing is lost. Only increases of CPU, memory, throttling, errors and latency count, because less of them never signals a fault of the service itself and follows every restart; traffic counts in both directions. The service's level is
 \begin{equation}
 \operatorname{level}(s,t) = \max_f z_{s,f}(t) \,/\, z_{\mathrm{line}}, \qquad z_{\mathrm{line}} = 4,
 \label{eq:level}
@@ -133,7 +133,7 @@ so level $1$ is the service's own alarm line, as before, and the hybrid alarm us
 
 \subsection{Why the first model failed, and what was compared}
 \label{sec:candidates}
-The first engine kept two Isolation Forests per service, trained on a sliding window of that service's readings. They learn the shape of recent readings, and a change of workload falls outside that shape. Stopping the traffic made every service alarm together, and restoring it did so again. The three other detectors of the study (k-NN, Mahalanobis, HBOS) and their ensemble fail the same way, because all of them model the readings themselves. We therefore compared families of model that treat the workload explicitly, all unsupervised, all computed from telemetry the mapper already collects:
+The first engine kept two Isolation Forests per service, trained on a sliding window of that service's readings. They learn the shape of recent readings, and a change of workload falls outside that shape. Stopping the traffic made every service alarm together, and restoring it did so again. The three other detectors of the study (k-NN \cite{cover1967}, Mahalanobis \cite{mahalanobis1936}, HBOS \cite{goldstein2012hbos}) and their ensemble fail the same way, because all of them model the readings themselves. We therefore compared families of model that treat the workload explicitly, all unsupervised, all computed from telemetry the mapper already collects:
 \begin{itemize}
 \item the old per-service forest, the ensemble of four detectors, k-NN, Mahalanobis and HBOS (\emph{the workload-blind family});
 \item a \textbf{control chart}: the robust residual model above without a load factor (MAD spread, or the tail spread);
@@ -167,7 +167,7 @@ Each call edge $c \to x$ carries an unknown probability $p(c \leftarrow x)$ that
 \begin{equation}
 \hat p(c \leftarrow x) = \frac{k + m\,\pi_0}{n + m},
 \end{equation}
-so a rarely exercised edge starts at its prior and moves with evidence. No labels are needed; the trials are the system's own history. All experiments use an uninformative prior ($\pi_0 = 0.5$, $m = 2$). Given a suspected root $r$, risk flows up the call graph by noisy-OR, the independent-cascade model \cite{kempe2003influence}:
+so an edge that is rarely used begins at its prior and shifts as evidence arrives. The trials come from the system's own incidents, which is why no labels are required. Every experiment uses an uninformative prior ($\pi_0 = 0.5$, $m = 2$). From a suspected root $r$, risk travels up the call graph by noisy-OR, following the independent-cascade model \cite{kempe2003influence}:
 \begin{equation}
 P(r) = 1, \qquad P(c) = 1 - \prod_{x \in C(c)} \bigl(1 - P(x)\, \hat p(c \leftarrow x)\bigr).
 \label{eq:noisyor}
@@ -210,7 +210,7 @@ Ledger parsing & A regression test after a bug that hid half of the real faults 
 \end{table}
 
 \section{Data Processing and Analysis}
-Readings keep missing values as missing. Each recorded trace stores, per window, the readings, container facts and the engine inputs, so the engines can be replayed deterministically. Warm-up (the first five minutes of each run) is excluded from false-alarm and ROC counts. Intervals are 95\% percentile bootstrap intervals over faults \cite{efron1979bootstrap}. Comparisons between engines are \emph{paired} bootstrap differences over the same faults with two-sided $p$ values, and seed-averaged results are means over seeds. Overlapping faults within a run are not independent, so intervals are, if anything, optimistic. With 62 real faults, no difference below about 8 points is resolvable, and we claim none below that.
+A missing reading stays missing and is never filled in. For every window, a recorded trace holds the readings, the container facts and the inputs to the engines, so each engine can be replayed with identical results. The first five minutes of each run are warm-up and are left out of the false-alarm and ROC \cite{fawcett2006roc} counts. All intervals are 95\% percentile bootstrap intervals taken over faults \cite{efron1979bootstrap,efron1993introduction}. Comparisons between engines are \emph{paired} bootstrap differences over the same faults with two-sided $p$ values, in line with the paired designs used for comparing classifiers \cite{demsar2006statistical}, and seed-averaged results are means over seeds. Overlapping faults within a run are not independent, so intervals are, if anything, optimistic. With 62 real faults, no difference below about 8 points is resolvable, and we claim none below that.
 
 
 \section{Computational Cost and Complexity}
@@ -246,7 +246,7 @@ Fusion and sorting & $O(N \log N)$ & Ranking of suspects\\
 The study uses two containerised applications that we built ourselves. ShopFlow is a retail checkout system of 13 services (HTTP fan-out, two PostgreSQL instances, two Redis caches and a NATS consumer). LedgerLine is a retail-banking transfer system of 12 services (a saga orchestrator, a double-entry ledger, a third-party FX provider and a batch worker). Each runs on its own EC2 host with its own Fault Lab and Grafana (Section~\ref{sec:benches}), and both ran for 217 minutes under open-loop traffic that has a daily wave, bursts and flash crowds.
 
 \subsection{Blind fault injection}
-The injector draws fault times from a non-homogeneous Poisson process, so more faults land when the load is high. Every fault gets a class, a target chosen by service role, a heavy-tailed duration and a severity. Sometimes a second fault (a follower) starts on a service one hop from the target, which makes incidents overlap. The faults act on the containers themselves (\texttt{SIGKILL}, pause, cgroup CPU and memory limits, network detach), and nothing inside the system under test carries a label. The injector writes a private ledger with, per fault, the true root cause and the services structurally able to be affected; this ledger is read only after the run. The two systems contribute 62 faults over seven classes (Figure~\ref{fig:evalflow}).
+The injector draws fault times from a non-homogeneous Poisson process \cite{kingman1993poisson}, so more faults land when the load is high. Every fault gets a class, a target chosen by service role, a heavy-tailed duration and a severity. Sometimes a second fault (a follower) starts on a service one hop from the target, which makes incidents overlap. The faults act on the containers themselves (\texttt{SIGKILL}, pause, cgroup CPU and memory limits, network detach), and nothing inside the system under test carries a label. The injector writes a private ledger with, per fault, the true root cause and the services structurally able to be affected; this ledger is read only after the run. The two systems contribute 62 faults over seven classes (Figure~\ref{fig:evalflow}).
 
 \figdiagram{d_eval_flow.pdf}{Evaluation method. The ledger is written by the injector and read only when scoring.}{fig:evalflow}
 
