@@ -36,8 +36,10 @@ Every connection appears in the socket tables of both ends. Recording ``scanned 
 
 Observed and declared edges are merged, and an observed edge expires ten minutes after it was last seen. A connection that is seen only as a recently closed socket (TIME\_WAIT, which lingers about a minute) is counted once by its connection key, so a burst of short calls does not look like many links. A call made through the host's address to a port that one service publishes is attributed to that service (a connection to a private or bridge-gateway address on a published port).
 
+The colour of a link comes from the requests it carries. Only server errors (status 500 and above) count as failures. Responses such as 402 (card declined) or 409 (insufficient funds) are the application doing its job, and counting them had made a healthy LedgerLine link read 22\% failing and kept ShopFlow's checkout link amber before any fault was injected. Link metrics are read over the last 90\,s from Prometheus and aggregated over two minutes; the earlier five-minute window kept a link red for five minutes after its fault had ended. When a target stops sending data, its links turn grey (unknown) instead of keeping their last colour. A public endpoint is the port the host publishes, not the port inside the container, so traffic and links use the address a client would actually reach.
+
 \subsection{Container facts}
-The container runtime's state becomes one of a few facts: down (exited with a non-zero code, dead or vanished), paused, restarting, or detached from its network while running. Repeated restarts in a short window raise a separate crash-loop flag. A load generator and a container that finished cleanly are \emph{benign}, because people start and stop traffic, not faults.
+The container runtime's state becomes one of a few facts: down (exited with a non-zero code, dead or vanished), paused, restarting, or detached from its network while running. Repeated restarts in a short window raise a separate crash-loop flag. A load generator and a container that finished cleanly are \emph{benign}, because people start and stop traffic, not faults. A paused container counts as critical, since it answers nothing. A container recreated by a restart, a fault injector or \texttt{compose up} gets a new identifier; it is matched back to its service by its Compose name (\texttt{<project>-<service>-<n>}) and a fresh discovery pass runs at once, at most every 15\,s. Before this, a recreated container appeared as a second, unknown node and its history and learned baseline started from nothing.
 
 \subsection{The load factor and the load-aware level}
 Listing~\ref{lst:loadfactor} reads the project's load and the slope of each signal on it: the median shift of the signals that carry traffic, and a ridge estimate pulled towards the prior. Listing~\ref{lst:judge} judges one reading. It tries a signal under both hypotheses about how the signal follows the load and counts it as unusual only if neither explains it. The strongest signal sets the service's level and stays as the evidence.
@@ -62,7 +64,7 @@ Listing~\ref{lst:fuse} fuses rules and ML. The default detection mode is \texttt
 The incident manager, once per target per cycle, runs the three engines' shared step, builds the evidence for the active engine, calls the root-cause engine, and either updates the open incident or opens a new one. A new incident takes the status \texttt{DEGRADED} or \texttt{INCIDENT} depending on whether any service is critical. It resolves when the alarm clears and stays in the history. Severity rises when more than a configured number of services are critical and falls for a service that nothing depends on and that depends on nothing, since it has no blast radius.
 
 \subsection{Traffic generation}
-The traffic controller starts and stops load through the traffic generator's HTTP API. Each application has a workflow file (a set of weighted user journeys with think times) and a set of profiles (baseline, moderate, heavy, stress, ramp) that fix the number of virtual users and their pace. An application without a file of its own gets a generic front-page workflow. Before that change, the server refused every project outside five named ones with ``no workflow defined''.
+The traffic controller starts and stops load through the traffic generator's HTTP API. Each application has a workflow file (a set of weighted user journeys with think times) and a set of profiles (baseline, moderate, heavy, stress, ramp) that fix the number of virtual users and their pace. An application without a file of its own gets a generic front-page workflow. Before that change, the server refused every project outside five named ones with ``no workflow defined''. ShopFlow and LedgerLine now have journeys taken from their own load generators: browsing the catalogue, filling a cart and checking out on ShopFlow; transfers, risk-profile lookups and statements on LedgerLine. Each transfer carries a fresh idempotency key, because a reused key makes the service replay its first answer and do no work. The profile also scales how long a virtual user waits between steps (by 1, 0.6, 0.6, 0.3 and 0.12 for baseline, moderate, ramp, heavy and stress), and the ramp-up always completes in about ten seconds. Previously 150 heavy users still sent only about seven requests per second, because each one paused for seconds between requests. The entry point is chosen by name first (a gateway, edge, front end, proxy or ingress) and only then by port order, so traffic reaches the front door and not a backend that happens to publish a lower port.
 
 \section{Algorithms}
 Algorithm~\ref{alg:window} is one decision window and Algorithm~\ref{alg:cascade} the learning and prediction step of the cascade model.
@@ -257,25 +259,33 @@ Figures~\ref{fig:3d-shopflow} and~\ref{fig:3d-ledgerline} show the four arrangem
 \label{fig:3d-all}
 \end{figure}
 
+\subsection{Consoles and links}
+The page under \emph{Miscellaneous} $\rightarrow$ \emph{Consoles \& links} gives one-click access to each host's own consoles: the application, and for the benches Grafana, Prometheus and the Fault Lab, plus Jaeger for the OpenTelemetry demo. Pages that the host already serves on an open port are plain links. Pages bound to the host's localhost are reached through an SSH port forward that the server opens on request; it uses the same local ports as \texttt{npm run labs}, so bookmarks stay valid and the two never compete for a port.
+
 \subsection{Research pages}
 Three pages that belong to the study rather than daily operation are hidden until the operator switches them on: the ML pipeline (what the hybrid engine sees per service), the model findings of the optional Python sidecar, and the experiment history.
 
 \section{Security Considerations}
 \label{sec:security}
-The tool maintains SSH access to hosts, so it was designed to expose as little as possible.
+Our system reaches remote hosts over SSH to monitor their containers, so it was built to expose as little as possible.
 \begin{itemize}
-\item Keys stay on the operator's machine. The configuration stores only the path of the key file. Private keys are never copied into the repository, and \texttt{*.pem} files are git-ignored as a backstop.
-\item A fixed command catalogue. Every command the server can run on a host is built by a function in one file, and every argument that reaches a shell is checked against the shapes Docker itself produces (container identifiers, timestamps, tail lengths, paths). A test ensures that an identifier with shell metacharacters is refused before a command is built.
-\item Bounded output and time. Each command has a timeout and a maximum output size, so a misbehaving host cannot make the server wait or buffer without limit.
-\item Local control surfaces. The Fault Lab panel listens on localhost only, and its requests need a header that the page itself sets. Grafana and Prometheus also listen on localhost and are reached through an SSH tunnel.
-\item Ingest token. The push endpoint is protected by a token. The built-in default is for local use and must be changed if the server can be reached by others.
-\item One write per host. The only change the mapper makes on a host is restarting a container that exited with a non-zero code, with a few attempts at most per container, never for load generators, and is switched off with \texttt{MAPPER\_AUTO\_RESTART=off}.
-\item Load limits. The traffic generator clamps the number of virtual users to a fixed ceiling and only starts from the traffic controller.
+\item SSH keys stay on the operator's machine. The configuration stores only the path to each key file. Private keys are never uploaded to GitHub or added to the project repository, and \texttt{*.pem} files are git-ignored as a backstop.
+\item A fixed command catalogue. The system runs commands on remote hosts, but never arbitrary ones. Every command is built by a predefined function in one file, and inputs such as container identifiers, timestamps and file paths are validated first. A container identifier that contains unexpected shell characters is rejected before any command is built, and a test checks this.
+\item Bounded output and execution time. Every command on a remote host runs under two limits: a maximum execution time and a maximum amount of output. A command therefore cannot run indefinitely or flood the server with data.
+\item Local control surfaces. The Fault Lab panel, Prometheus and Grafana are configured for local access only. The Fault Lab panel listens on the local machine and accepts only requests that carry a header set by the page itself. Grafana and Prometheus are reached through an SSH tunnel.
+\item Ingest token. The endpoint that receives pushed data is protected by a token, which acts as a simple form of authentication. The built-in default is meant for local use and must be changed when others can reach the server.
+\item One write per host. The system has very little ability to modify a remote host. It can restart a container that exits with a non-zero code, with only a few attempts per container and never for load generators, and automatic restart is disabled with \texttt{MAPPER\_AUTO\_RESTART=off}.
+\item Load limits. Traffic comes from simulated virtual users. The traffic generator caps their number at a fixed ceiling and starts only when the traffic controller asks it to.
 \end{itemize}
 
 \section{Testing and Validation}
 \label{sec:testing}
-The suite has 339 tests in 19 suites and runs in under a minute with \texttt{npm test}; Table~\ref{tab:tests} groups them by area. Three kinds of tests deserve a note. Purity tests check that algorithm modules do not touch the filesystem or the network, so they can be replayed. Regression tests hold each bug that was found, for example, the ledger-reader bug and the tier layout. Security tests check that the command catalogue refuses unsafe identifiers.
+The suite has 339 tests in 19 suites and runs in under a minute with \texttt{npm test}; Table~\ref{tab:tests} groups them by area. Three types of test matter most.
+\begin{enumerate}
+\item Purity tests check that the algorithm modules work in isolation: they never access the file system or the network. An algorithm that depends only on its input data can be tested repeatedly with the same result. A module that computes anomaly scores, for instance, must not read files or make network calls while it is being tested.
+\item Regression tests make sure that bugs found earlier do not return after the code changes. Two examples are the ledger-reader bug (Section~\ref{sec:bug}) and a bug in the tier layout. In plain terms, they keep working behaviour working while the system is developed further.
+\item Security tests make sure the system rejects unsafe inputs before any remote shell command is constructed.
+\end{enumerate}
 
 \begin{table}[!htbp]
 \centering
@@ -300,7 +310,7 @@ The suite has 339 tests in 19 suites and runs in under a minute with \texttt{npm
 
 \section{The Two Custom Benchmark Hosts: ShopFlow and LedgerLine}
 \label{sec:benches}
-The two real systems of the evaluation are not borrowed demos. We built them for this study as \emph{test benches for root-cause-analysis tooling}, each in its own repository and each running on its own EC2 host. Their code is correct and defensive: every failure comes from configuration, data volume, sizing, topology or a third party, and every failure ships with a machine-readable ground truth (the true root cause, what a monitor should and should not see, and the fix). Each bench has the same four parts: the application, a monitoring stack with Grafana, an always-on traffic generator, and a Fault Lab.
+ShopFlow and LedgerLine are bespoke applications that we built to test the root-cause analysis system; they are not borrowed demos. Each lives in its own repository, runs on its own EC2 instance and can create controlled failure scenarios with known root causes. Their code is correct and defensive: every failure comes from configuration, data volume, sizing, topology or a third party, and each one ships with a machine-readable ground truth. Each benchmark comprises an application, a monitoring stack with Grafana, a traffic generator and a Fault Lab (Table~\ref{tab:benches}). The idea is to watch what the application does when something fails and then compare the system's diagnosis with the actual root cause.
 
 \begin{table}[!htbp]
 \centering
@@ -323,11 +333,15 @@ Monitoring & Prometheus, Grafana, Loki, Promtail; 25-panel dashboard & the same 
 \end{table}
 
 \subsection{Monitoring, traffic and the Fault Lab}
-Each bench carries a monitoring stack as a \emph{separate Compose project}, which keeps the application project exactly what a mapper should discover. The stack holds Prometheus, Grafana with a provisioned 25-panel dashboard (Figure~\ref{fig:grafana-sf}), Loki with Promtail, and a small exporter that reads per-container CPU, memory, network, restarts and health from the Docker API. Grafana gives the operator's ordinary view of a healthy and a faulted bench, and an independent source for checking the mapper's readings on the same time axis. Everything listens on localhost and reaches the outside through an SSH tunnel.
-
-Each bench has an always-on, open-loop traffic generator. The default mode is organic: visitor sessions with think times, popular products, returning users, and a day-and-night wave (about twelve workers); a steady mode gives a flat load. A quiet mode stops the generator so that only a person's own clicks reach the gateway.
-
-The Fault Lab (\texttt{lab/faultlab} in each bench repository, Figure~\ref{fig:faultlab-sf}) is the evaluation's fault injector. The mapper never learns what is injected, and a private ledger, read only when scoring, records everything. Faults act on real containers (kill, repeated kills, stop, pause, resource limits, network detach, pause-and-release cycles). A campaign draws faults from a Poisson process with a profile, rate and seed, and one seed always gives the same campaign. The control page runs on the bench host, listens on localhost only and needs a header that only the page itself sets, so another site open in the same browser cannot drive it.
+\begin{itemize}
+\item Monitoring stack. Each benchmark has its own monitoring stack: Prometheus, Grafana with a provisioned 25-panel dashboard (Figure~\ref{fig:grafana-sf}), Loki, Promtail and a small custom exporter. It collects application metrics, logs and per-container CPU, memory, network, restarts and health. The stack is a separate Compose project, so the mapper sees only the actual application services.
+\item Monitoring access. Grafana shows the application under both normal and fault conditions and gives an independent check of the mapper's readings on the same time axis. The monitoring interfaces listen locally and are reached through SSH tunnels.
+\item Traffic generator. Each benchmark generates application traffic continuously. It supports realistic user behaviour (organic visitor sessions with think times and a day-and-night wave), a constant load, and a quiet mode in which the automated traffic stops.
+\item Fault Lab. The Fault Lab (\texttt{lab/faultlab}, Figure~\ref{fig:faultlab-sf}) introduces controlled faults into real containers: killing or stopping a container, pausing it, limiting its resources or disconnecting it from the network.
+\item Fault recording. The mapper is never told which faults are introduced. A separate private ledger records every fault and its cause, and it is read only for evaluation.
+\item Random fault campaigns. Faults are drawn from a Poisson process with a configurable profile and rate; a fixed random seed reproduces the same campaign.
+\item Security. The Fault Lab control page is restricted to localhost and accepts only requests carrying a header that the page itself sets, so another website open in the same browser cannot drive it.
+\end{itemize}
 
 \begin{figure}[!htbp]
 \centering
@@ -344,7 +358,7 @@ The Fault Lab (\texttt{lab/faultlab} in each bench repository, Figure~\ref{fig:f
 \end{figure}
 
 \subsection{Scenarios with ground truth}
-Besides random campaigns, each bench offers scripted scenarios. A scenario applies a defined cause, drives the load that triggers it, and writes a report next to the expected result in its \texttt{scenario.yaml}. Table~\ref{tab:scen-sf} lists ShopFlow's; LedgerLine has seven more (a pool-starvation cycle between two healthy services, a third-party outage behind a circuit breaker, a hot row, a connection budget, a month-end job that runs out of memory, a shadow dependency, and a baseline). They cover cascades, retry amplification, silent degradation and undocumented dependencies, the cases where a diagnosis tool most easily goes wrong. The reported numbers come from the random campaigns of Chapter~\ref{ch:method}.
+Each scripted scenario introduces a particular failure, generates the load needed to trigger it and records the expected outcome in a \texttt{scenario.yaml} file. ShopFlow's scenarios are listed in Table~\ref{tab:scen-sf}. LedgerLine has seven more, covering resource exhaustion (a pool-starvation cycle between two healthy services and a month-end job that runs out of memory), a third-party outage behind a circuit breaker, database bottlenecks (a hot row and a connection budget), a hidden dependency and a baseline. Together they span cascading failure, retry storms, silent degradation and undocumented dependencies, the situations in which a root-cause tool is most likely to go wrong. The aim is to see whether the system names the true root cause under many different circumstances. The numerical results in this report come from the random fault campaigns described in Chapter~\ref{ch:method}.
 
 \begin{table}[!htbp]
 \centering
@@ -372,7 +386,7 @@ sf-11-wrong-hostname & A renamed service still referenced by its old name & none
 
 \section{Host and Mapper Diagnostic Tools}
 \label{sec:tools}
-Operating the benches showed that ``nothing appears in the dashboard'' has two very different causes: the host cannot answer, or the mapper has a problem. \textbf{\texttt{npm run check-host}} walks one instance step by step and stops at the first failure (port 22, key permissions, login, memory and disk, whether \code{docker} answers within 25 seconds, whether the application answers, which peers each front end calls). \textbf{\texttt{npm run mapper-edges}} prints what the running mapper holds for a project: the target's status, its nodes, and every edge with its evidence and last-seen time. Together they tell a host problem from a mapper problem in minutes.
+``Nothing appears in the dashboard'' has two very different causes: the host cannot answer, or the mapper has a problem. \textbf{\texttt{npm run check-host}} checks one host step by step (SSH access, memory and disk, whether Docker answers within 25 seconds, whether the application answers, and which services each front end calls) and stops at the first problem it finds. \textbf{\texttt{npm run mapper-edges}} shows what the mapper currently knows about a project: its status, its service nodes, its connections and when each connection was last seen. Together they separate a host problem from a mapper problem within minutes. Before a demonstration, \textbf{\texttt{npm run preflight}} checks every project the mapper knows and prints GO or NO-GO, with the one action to take next to each problem. It confirms that each host answers on SSH, that its application answers, that the mapper receives live data, that no service is already degraded, no link already failing and no incident open, and that the host has memory and CPU to spare. For the benches it also opens the Grafana and Fault Lab tunnels, which \textbf{\texttt{npm run labs}} can reopen on their own. A written run sheet (\texttt{DEMO.md}) lists the steps and the timings measured in rehearsal.
 
 \section{The Evaluation Harness}
 \begin{table}[!htbp]
