@@ -142,87 +142,24 @@ The assistant runs one decision window per cycle (alarm rule in Figure~\ref{fig:
 \end{figure}
 
 \subsection{Three engines on the same readings}
-The dashboard has a switch with three positions: Rules, Hybrid, and ML. Only the active engine decides the incident, but all three are computed on every cycle from the same readings and graph (Figure~\ref{fig:parallel}). This makes two things possible: switching engines does not start the learned detector from scratch, and the Detection engines page can show what each engine detected, computed, and predicted at the same moment.
-
-\figdiagram[The three engines in parallel]{d_engines_parallel.pdf}{The three engines in parallel. The rules score, the ML engine and the fused Hybrid rule are computed on the same inputs; the switch only chooses which one decides the incident.}{fig:parallel}
+The dashboard has a switch with three positions: Rules, Hybrid, and ML. Only the active engine decides the incident, but all three are computed on every cycle from the same readings and graph. This makes two things possible: switching engines does not start the learned detector from scratch, and the Detection engines page can show what each engine detected, computed, and predicted at the same moment.
 
 \section{Functional Components}
-Table~\ref{tab:components} lists the main components with their responsibility and location in the repository.
-
-\begin{table}[!htbp]
-\centering
-\caption{Main components.}
-\label{tab:components}
-\small
-\renewcommand{\arraystretch}{1.2}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.2cm}}
-\toprule
-\textbf{Component} & \textbf{Responsibility} & \textbf{Location}\\
-\midrule
-ConnectionManager & One SSH session per target; fixed command catalogue; timeouts sized for a loaded host & {\ttfamily\scriptsize server/telemetry-platform}\\
-MetricCollector & Docker statistics, socket tables, interface counters; orients each socket & {\ttfamily\scriptsize server/telemetry-platform}\\
-EndpointDiscoveryEngine & Topology from Compose and running containers; routes and endpoint health & {\ttfamily\scriptsize server/discovery}\\
-GraphStore & Nodes, edges, targets; merges declared and observed edges; prunes stale ones & {\ttfamily\scriptsize server/graph}\\
-EdgeWeights & Evidence confidence and dependency share per edge & {\ttfamily\scriptsize server/graph}\\
-MetricStore, TraceStore & Ring buffers of readings; connection events with a 24-hour window & {\ttfamily\scriptsize server/telemetry}, {\ttfamily\scriptsize server/traces}\\
-Detection algorithms & Rule scores, container facts, features, thresholds & {\ttfamily\scriptsize server/algorithms/detection}\\
-ML engine & Load-aware residual model, random walk, forecast, learned cascade, hybrid fusion & {\ttfamily\scriptsize server/algorithms/ml}\\
-RCAEngine, IncidentManager & Ranking, explanation, incident lifecycle & {\ttfamily\scriptsize server/algorithms/rca}, {\ttfamily\scriptsize server/rca}\\
-RiskEngine, CascadeEngine & Per-service risk, what-if failure, blast radius & {\ttfamily\scriptsize server/graph}\\
-TrafficController & Starts and stops load; resolves the target URL; any project is accepted & {\ttfamily\scriptsize server/traffic}\\
-traffic-gen & Workflows, profiles, virtual users & {\ttfamily\scriptsize traffic-gen}\\
-Evaluation harness & Records runs, scores engines against a ledger & {\ttfamily\scriptsize run/cli}, {\ttfamily\scriptsize v2}\\
-Dashboard & Views, 3D scene, engine switch & {\ttfamily\scriptsize client/src}\\
-\bottomrule
-\end{tabularx}
-\end{table}
+The server code is split by responsibility. The connection manager and metric collector (\texttt{server/telemetry-platform}) hold the SSH sessions, the command catalogue and the socket reads. The discovery engine builds the topology from Compose and the running containers, and the \texttt{GraphStore} with \texttt{EdgeWeights} (\texttt{server/graph}) merges declared and observed edges and weights them. Ring buffers of readings and connection events live in the \texttt{MetricStore} and \texttt{TraceStore}. The detection algorithms, the ML engine (load-aware model, random walk, forecast, learned cascade, fusion) and the \texttt{RCAEngine} with the \texttt{IncidentManager} sit under \texttt{server/algorithms}, the risk and cascade engines under \texttt{server/graph}, and the traffic controller under \texttt{server/traffic}. The dashboard is in \texttt{client/src} and the evaluation harness in \texttt{run/cli} and \texttt{v2}.
 
 
 \section{Design Principles and Decisions}
 \label{sec:principles}
 Most of the code follows from a short list of rules. When a piece of code looks stranger than it needs to be — for example, a field left empty where zero would be simpler, a score split into named parts, or a loop that waits for itself — one of these rules is usually the reason.
 
-\begin{table}[!htbp]
-\centering
-\caption{The design principles of the platform.}
-\label{tab:principles}
-\small
-\renewcommand{\arraystretch}{1.2}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.6cm}}
-\toprule
-\textbf{Principle} & \textbf{What it means and why} & \textbf{Where it shows}\\
-\midrule
-Nothing is installed on the target & The tool watches over one SSH connection with a fixed set of Docker and \texttt{/proc} reads, so it can monitor a system its operator does not own without changing it. The cost: no per-request data by default & Command catalogue; \texttt{RemoteCommand.ts}\\
-Observed beats declared & A \texttt{depends\_on} line is a claim; an open socket is a fact. The graph keeps both and never weighs them equally: each edge carries a confidence from its evidence & Edge confidence (Table~\ref{tab:conf})\\
-Unmeasured is missing, never zero & Zero means ``measured, and it was zero''. A made-up zero looks real on screen, and ``idle'' and ``not measured'' call for opposite decisions & Metrics, edge activity, health factors; the 2D cards show a dash\\
-Every number can be checked by hand & Every score is arithmetic over named inputs, and the parts sit beside it & Evidence breakdown on the incident page\\
-An arrow means ``calls'' & An edge $A \to B$ means $A$ calls $B$, so a failure at $B$ hits $A$ and moves against the arrow. Reversing it flips everything downstream & Orientation by listening port\\
-Compare like with like & Degree, traffic share and criticality are computed inside one project, traffic shares split functional from telemetry calls, and every model trains on one service's own history & Per-service baselines\\
-Rules and models stay separate & Incidents come from the detection engines. Findings from the optional learned models stay apart, so no model is graded on its own output & Findings page\\
-Be light on the target & Each loop waits for itself (the next sweep starts 5\,s after the last one ended), reads each container once per sweep and rediscovers everything every 180\,s; going deeper needs per-target consent & Collector and discovery\\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\begin{table}[!htbp]
-\centering
-\caption{Design decisions and the alternatives they were chosen over.}
-\label{tab:decisions}
-\small
-\renewcommand{\arraystretch}{1.2}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X}
-\toprule
-\textbf{Decision} & \textbf{Alternatives} & \textbf{Why this one}\\
-\midrule
-SSH, Docker CLI and \texttt{/proc} & An agent per host, eBPF, a service mesh & Needs nothing installed; works on any Docker host that can be reached over SSH\\
-Direction from the listening port & Trusting the scanned container as the source & Both ends see every connection; the scan's own view produced a reversed duplicate of every link\\
-Byte counters from \texttt{/proc/<pid>/net/dev} & \texttt{docker stats} network figures & Docker rounds to three significant figures, so a 9.87\,MB counter moves in 10\,kB steps\\
-Additive ranking factors & A trained classifier & There are no labelled incidents to train on, and additive factors can be explained\\
-Noisy-OR cascade & Plain reachability & Reachability treated any chain as total failure\\
-Islands layout for the 3D scene & A grid, a ``server room'', a building & Sections read at a glance and each project gets its own district; we tried and rejected the room and building versions\\
-\bottomrule
-\end{tabularx}
-\end{table}
+\begin{itemize}
+\item \emph{Nothing is installed on the target.} One SSH connection and a fixed set of Docker and \texttt{/proc} reads, so a system can be monitored without changing it; the cost is no per-request data by default.
+\item \emph{Observed beats declared.} A \texttt{depends\_on} line is a claim and an open socket is a fact; each edge carries a confidence from its evidence (Table~\ref{tab:conf}).
+\item \emph{Unmeasured is missing, never zero.} ``Idle'' and ``not measured'' call for opposite decisions, so a missing value is shown as a dash.
+\item \emph{Every number can be checked by hand.} Every score is arithmetic over named inputs, and its parts are shown beside it.
+\item \emph{An arrow means ``calls''.} A failure at $B$ hits its caller $A$ and moves against the arrow; reversing it flips everything downstream.
+\item \emph{Compare like with like, and be light on the target.} Every model trains on one service's own history, and each collection loop waits for itself, reading each container once per sweep.
+\end{itemize}
 
 \section{Scope and Constraints}
 \textbf{In scope.} Docker-based services on Linux hosts reachable over SSH; container-level metrics, socket tables and logs; unsupervised detection; ranking; cascade prediction; fault typing; a dashboard; a reproducible evaluation.

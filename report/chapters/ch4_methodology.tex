@@ -215,29 +215,7 @@ A missing reading stays missing and is never filled in. For every window, a reco
 
 \section{Computational Cost and Complexity}
 \label{sec:complexity}
-Table~\ref{tab:complexity} states the cost of one decision window in terms of $N$ services, $E$ edges and $K$ open sockets. We read the growth rates off the algorithms and checked them by timing random graphs of 10 to 320 services (Section~\ref{sec:cost}): about $0.37$\,ms per service per window, linear in $N$, on synthetic readings.
-
-\begin{table}[!htbp]
-\centering
-\caption{Cost per decision window.}
-\label{tab:complexity}
-\small
-\renewcommand{\arraystretch}{1.2}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}X}
-\toprule
-\textbf{Step} & \textbf{Cost} & \textbf{Note}\\
-\midrule
-Orient sockets & $O(K)$ & One pass over the socket rows of all containers\\
-Load factor and slopes & $O(N F W)$ & $F = 8$ signals, window $W = 120$; one median over the carrying signals, one ridge sum per slope\\
-Score a reading & $O(N F)$ & Two hypotheses per signal against cached baselines\\
-Refresh the baselines & $O(N F\, W \log W)$ every 4 readings & A median and a sort per signal and hypothesis; independent per service\\
-Rule scores & $O(N)$ & Median and MAD over a short window\\
-Random walk & $O\bigl(I\,(N+E)\bigr)$ & $I = 60$ iterations\\
-Noisy-OR risk & $O(\text{sweeps}\cdot E)$ & Four sweeps\\
-Fusion and sorting & $O(N \log N)$ & Ranking of suspects\\
-\bottomrule
-\end{tabularx}
-\end{table}
+For $N$ services, $E$ edges, $K$ open sockets and $F = 8$ signals, orienting sockets costs $O(K)$, scoring a reading $O(NF)$, refreshing the baselines $O(NFW\log W)$ every four readings, the random walk $O(I(N+E))$ with $I = 60$, the noisy-OR risk $O(E)$ per sweep and the final ranking $O(N\log N)$. We read the growth rates off the algorithms and checked them by timing random graphs of 10 to 320 services (Section~\ref{sec:cost}): about $0.37$\,ms per service per window, linear in $N$, on synthetic readings.
 
 \section{Evaluation Design}
 \label{sec:evaldesign}

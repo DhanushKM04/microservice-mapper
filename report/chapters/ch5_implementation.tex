@@ -42,23 +42,16 @@ The colour of a link comes from the requests it carries. Only server errors (sta
 The container runtime's state becomes one of a few facts: down (exited with a non-zero code, dead or vanished), paused, restarting, or detached from its network while running. Repeated restarts in a short window raise a separate crash-loop flag. A load generator and a container that finished cleanly are \emph{benign}, because people start and stop traffic, not faults. A paused container counts as critical, since it answers nothing. A container recreated by a restart, a fault injector or \texttt{compose up} gets a new identifier; it is matched back to its service by its Compose name (\texttt{<project>-<service>-<n>}) and a fresh discovery pass runs at once, at most every 15\,s. Before this, a recreated container appeared as a second, unknown node and its history and learned baseline started from nothing.
 
 \subsection{The load factor and the load-aware level}
-Listing~\ref{lst:loadfactor} reads the project's load and the slope of each signal on it: the median shift of the signals that carry traffic, and a ridge estimate pulled towards the prior. Listing~\ref{lst:judge} judges one reading. It tries a signal under both hypotheses about how the signal follows the load and counts it as unusual only if neither explains it. The strongest signal sets the service's level and stays as the evidence.
-
-\lstinputlisting[language=TS,caption={The load factor and its slopes (loadModel.ts).},label={lst:loadfactor}]{listings/load_factor.ts}
-\lstinputlisting[language=TS,caption={Judging a reading against what the load predicts (loadModel.ts).},label={lst:judge}]{listings/load_level.ts}
+The code reads the project's load and the slope of each signal on it: the median shift of the signals that carry traffic, and a ridge estimate pulled towards the prior (Section~\ref{sec:load}). It then judges one reading. It tries a signal under both hypotheses about how the signal follows the load and counts it as unusual only if neither explains it. The strongest signal sets the service's level and stays as the evidence.
 
 \subsection{Ranking by random walk}
-Listing~\ref{lst:walk} is the personalised random walk. The ``stay'' weight lets the true source keep the walker: a service whose trouble nothing downstream explains collects the most time.
-
-\lstinputlisting[language=TS,caption={Root cause by random walk (randomWalk.ts).},label={lst:walk}]{listings/walk.ts}
+The ranking uses the personalised random walk of Section~\ref{sec:rca}. The ``stay'' weight lets the true source keep the walker: a service whose trouble nothing downstream explains collects the most time.
 
 \subsection{Learned propagation}
 The cascade model has two halves (Algorithm~\ref{alg:cascade}). While the system runs, it counts trials and successes per edge. When an incident is open, it spreads risk up the graph by noisy-OR from the suspected root.
 
 \subsection{Hybrid fusion and the three engines in parallel}
-Listing~\ref{lst:fuse} fuses rules and ML. The default detection mode is \texttt{or-strict}: the alarm value is the larger of the ML level and the rule score divided by 1.25. Every cycle the incident manager records each engine's verdict (alarm, peak against its own line, top five suspects), whichever engine is active, and keeps the last 90 peaks for the Detection engines page. Only the active engine opens and closes incidents.
-
-\lstinputlisting[language=TS,caption={Fusing rules and ML (hybrid.ts).},label={lst:fuse}]{listings/fuse.ts}
+The hybrid engine fuses rules and ML. The default detection mode is \texttt{or-strict}: the alarm value is the larger of the ML level and the rule score divided by 1.25. Every cycle the incident manager records each engine's verdict (alarm, peak against its own line, top five suspects), whichever engine is active, and keeps the last 90 peaks for the Detection engines page. Only the active engine opens and closes incidents.
 
 \subsection{Incidents}
 The incident manager, once per target per cycle, runs the three engines' shared step, builds the evidence for the active engine, calls the root-cause engine, and either updates the open incident or opens a new one. A new incident takes the status \texttt{DEGRADED} or \texttt{INCIDENT} depending on whether any service is critical. It resolves when the alarm clears and stays in the history. Severity rises when more than a configured number of services are critical and falls for a service that nothing depends on and that depends on nothing, since it has no blast radius.
@@ -110,7 +103,7 @@ The server exposes 64 REST endpoints and one WebSocket. The endpoints fall into 
 A few environment variables configure the server: \texttt{PORT} (3001), \texttt{POLLING\_INTERVAL\_MS} (5000), \texttt{METRIC\_HISTORY\_SIZE} (720 readings, one hour), \texttt{INGEST\_TOKEN} (change it when others can reach the server), \texttt{MAPPER\_ENGINE} (engine at start), \texttt{MAPPER\_BASELINE\_MIN} (30 minutes of baseline before a project's learned rule model applies) and \texttt{MAPPER\_AUTO\_RESTART} (\texttt{off} stops the mapper restarting crashed containers).
 \end{sloppypar}
 
-A host is added in the dashboard with its address, SSH user, and key path. The configuration lands in \texttt{server/data/remote\_config.json}. Private keys never enter the repository, and \texttt{*.pem} is git-ignored as a backstop. \texttt{npm start} installs what is missing and starts the server and the dashboard, \texttt{npm run doctor} checks the machine, \texttt{npm run hosts} lists hosts and tests port 22, and \texttt{npm run check-host} and \texttt{npm run mapper-edges} diagnose a host and what the mapper holds for it (Section~\ref{sec:tools}).
+A host is added in the dashboard with its address, SSH user, and key path. The configuration lands in \texttt{server/data/remote\_config.json}. Private keys never enter the repository, and \texttt{*.pem} is git-ignored as a backstop. \texttt{npm start} installs what is missing and starts the server and the dashboard, \texttt{npm run doctor} checks the machine, \texttt{npm run hosts} lists hosts and tests port 22, \texttt{npm run check-host} checks one host step by step (SSH, memory and disk, whether Docker and the application answer) and \texttt{npm run mapper-edges} prints what the mapper holds for a project, which separates a host problem from a mapper problem. \texttt{npm run preflight} prints GO or NO-GO for every project before a demonstration.
 
 \begin{table}[!htbp]
 \centering
@@ -171,7 +164,7 @@ When the alarm is raised, the page shows the most likely root cause, the confide
 \subsection{Detection engines}
 The Detection engines page (Figure~\ref{fig:ui-engines-alarm}) lets a developer check what the engine switch actually changes. The top half explains the three engines in four short lines each (what decides, how the source is named, the strength, the weakness) and states the Hybrid rule as a formula. Below it, the three engines run side by side on the same readings every cycle, whichever one is active. Each column names its top suspect, and the ML column also says \emph{why}; in Figure~\ref{fig:ui-engines-alarm} it reads ``payment, cpu 10.3 spreads from what the load predicts''. A small chip beside the project name reports whether the shared workload moved (``workload steady'' or ``traffic $\times$2.4, explained, not a fault''), so a traffic swing visibly leaves before any service gets judged.
 
-Below the columns are six charts. One shows each engine's peak next to its alarm line and another marks the cycles on which the engines agreed. A third gives the level of every service under every engine, and a fourth is a scatter of own resources against symptoms that separates sources from victims. The fifth shows how the random walk shares out the blame, and the sixth follows one service over time. Every chart has an enlarge button. The enlarged view (Figure~\ref{fig:ui-engines-popup}) adds a time brush for zooming into a few cycles and closes with Esc. The page ends with the configuration of both engines in plain words.
+Below the columns are six charts. One shows each engine's peak next to its alarm line and another marks the cycles on which the engines agreed. A third gives the level of every service under every engine, and a fourth is a scatter of own resources against symptoms that separates sources from victims. The fifth shows how the random walk shares out the blame, and the sixth follows one service over time. Every chart can be enlarged, with a time brush for zooming into a few cycles. The page ends with the configuration of both engines in plain words.
 
 \begin{figure}[p]
 \centering
@@ -180,22 +173,8 @@ Below the columns are six charts. One shows each engine's peak next to its alarm
 \label{fig:ui-engines-alarm}
 \end{figure}
 
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=0.82\textwidth]{ui_engines_popup.png}
-\caption[An enlarged engine chart with its time brush]{An enlarged chart with its time brush and hover read-out. The ML peak crosses the line once and stays just above it; the rule score climbs higher but on the wrong service.}
-\label{fig:ui-engines-popup}
-\end{figure}
-
 \subsection{Cascade risk}
 The cascade-risk page shows what is failing now and on its own measurements, what is exposed, and what would happen if a chosen service failed (what-if), with the model's name and parameters beside every prediction rather than bare numbers.
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\textwidth]{ui_cascade_risk_fault.png}
-\caption{Cascade risk during the fault: the origin and the services failing on their own measurements, expected failures and transmission.}
-\label{fig:ui-cascade}
-\end{figure}
 
 \subsection{Telemetry, traces, dependencies and analytics}
 Four pages support the investigation (Figure~\ref{fig:ui-pages}). Telemetry: fleet totals, the live connection log and a sortable per-service table with a history chart. Traces shows connection tracing as a ring, a matrix and an event stream; these are sampled TCP sockets, not requests. Dependencies lists every connection with its declared and observed flags and its evidence sources. Analytics: system health index, counts of healthy, degraded and critical services, the most connected services and the top CPU and memory users.
@@ -214,14 +193,14 @@ Four pages support the investigation (Figure~\ref{fig:ui-pages}). Telemetry: fle
 \end{figure}
 
 \subsection{The 3D spatial view}
-The 3D scene draws the same graph as a small city, and each arrangement answers a different question a developer asks while debugging. Services are units on platforms. Links are cables: thickness shows the dependency weight, colour shows the heat of the link, and pulses move at a rate driven by the link's request rate. A floating card over each platform gives its role, how many services it holds and their state, plus a line on what a fault there would mean (callers reached, services depending on it, calls in and out of the layer). The \emph{Cards} button hides the cards, and the figures use that setting because the cards cover units and cables. We took them on the two live benches, each running on its own Docker daemon and registered as its own project, so each scene holds only that project's services.
+The 3D scene draws the same graph as a small city, and each arrangement answers a different question a developer asks while debugging. Services are units on platforms. Links are cables: thickness shows the dependency weight, colour shows the heat of the link, and pulses move at a rate driven by the link's request rate. A floating card over each platform gives its role, how many services it holds and their state, plus a line on what a fault there would mean (callers reached, services depending on it, calls in and out of the layer). The \emph{Cards} button hides the cards, and the figures use that setting because the cards cover units and cables. We took them on the live ShopFlow bench, registered as its own project, so the scene holds only that project's services; LedgerLine looks the same.
 \begin{itemize}
 \item Islands groups services by role (edge, services, messaging, data), each on its own raised platform. With every project shown (Figure~\ref{fig:3d-all}a), each project is a district of its own.
 \item Flow lays the platforms out in the order a request travels: the entry points, then the services one hop away, two hops away and so on. Each card says how many callers a fault at that hop can reach, so the platform to look at first is the one whose card says the most.
 \item Topology sorts services by how much depends on them: the most depended-on, the depended-on, and those nothing depends on. It is the blast-radius view.
 \item Tiers stacks the architectural layers as terraces from edge (L4) down to data (L1), with the calls in and out of each layer on its card, so a call that skips a layer or goes up the stack stands out.
 \end{itemize}
-Figures~\ref{fig:3d-shopflow} and~\ref{fig:3d-ledgerline} show the four arrangements for each bench. During a fault the failing unit gets a red box with a callout naming it and its score, its platform takes a tint, and the bell in the corner counts what needs attention (Figure~\ref{fig:3d-all}b).
+Figure~\ref{fig:3d-shopflow} shows the four arrangements. During a fault the failing unit gets a red box with a callout naming it and its score, its platform takes a tint, and the bell in the corner counts what needs attention (Figure~\ref{fig:3d-all}b).
 
 \begin{figure}[!htbp]
 \centering
@@ -239,31 +218,11 @@ Figures~\ref{fig:3d-shopflow} and~\ref{fig:3d-ledgerline} show the four arrangem
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=0.78\textwidth]{ui3d_ledgerline_islands_nocards.jpg}\\[-1pt]
-{\small (a) Islands}\\[3pt]
-\includegraphics[width=0.78\textwidth]{ui3d_ledgerline_flow_nocards.jpg}\\[-1pt]
-{\small (b) Flow}\\[3pt]
-\includegraphics[width=0.78\textwidth]{ui3d_ledgerline_topology_nocards.jpg}\\[-1pt]
-{\small (c) Topology}\\[3pt]
-\includegraphics[width=0.5\textwidth]{ui3d_ledgerline_tiers_nocards.jpg}\\[-1pt]
-{\small (d) Tiers}\\[3pt]
-\caption[LedgerLine in the four 3D arrangements]{The live LedgerLine bench (12 services and its load generator) in the four 3D arrangements, shown without the section cards: (a) Islands, platforms by role; (b) Flow, platforms in request order from entry to data; (c) Topology, services grouped by how much depends on them; (d) Tiers, layers as terraces from edge (top) to data (bottom).}
-\label{fig:3d-ledgerline}
-\end{figure}
-
-\begin{figure}[!htbp]
-\centering
 \includegraphics[width=0.86\textwidth]{ui3d_all_nocards.jpg}\\[-1pt]{\small (a) All projects}\\[3pt]
 \includegraphics[width=0.86\textwidth]{ui3d_islands_fault.jpg}\\[-1pt]{\small (b) ShopFlow during a fault: \texttt{payments} paused}
 \caption[The Islands view of all projects, and ShopFlow during a fault]{(a) The Islands view with every project shown: each bench is a district with its own role platforms. (b) With \texttt{payments} paused, the unit is boxed in red with a callout naming it and its score, and its platform is tinted.}
 \label{fig:3d-all}
 \end{figure}
-
-\subsection{Consoles and links}
-The page under \emph{Miscellaneous} $\rightarrow$ \emph{Consoles \& links} gives one-click access to each host's own consoles: the application, and for the benches Grafana, Prometheus and the Fault Lab, plus Jaeger for the OpenTelemetry demo. Pages that the host already serves on an open port are plain links. Pages bound to the host's localhost are reached through an SSH port forward that the server opens on request; it uses the same local ports as \texttt{npm run labs}, so bookmarks stay valid and the two never compete for a port.
-
-\subsection{Research pages}
-Three pages that belong to the study rather than daily operation are hidden until the operator switches them on: the ML pipeline (what the hybrid engine sees per service), the model findings of the optional Python sidecar, and the experiment history.
 
 \section{Security Considerations}
 \label{sec:security}
@@ -280,33 +239,12 @@ Our system reaches remote hosts over SSH to monitor their containers, so it was 
 
 \section{Testing and Validation}
 \label{sec:testing}
-The suite has 339 tests in 19 suites and runs in under a minute with \texttt{npm test}; Table~\ref{tab:tests} groups them by area. Three types of test matter most.
+The suite has 339 tests in 19 suites and runs in under a minute with \texttt{npm test}. They cover the layouts, risk and cascade, the load-aware model, the walk and fusion, end-to-end replay and scoring, the SSH and Docker parsers, socket direction, command sanitising and edge cases such as missing data and idle services. Three types of test matter most.
 \begin{enumerate}
 \item Purity tests check that the algorithm modules work in isolation: they never access the file system or the network. An algorithm that depends only on its input data can be tested repeatedly with the same result. A module that computes anomaly scores, for instance, must not read files or make network calls while it is being tested.
 \item Regression tests make sure that bugs found earlier do not return after the code changes. Two examples are the ledger-reader bug (Section~\ref{sec:bug}) and a bug in the tier layout. In plain terms, they keep working behaviour working while the system is developed further.
 \item Security tests make sure the system rejects unsafe inputs before any remote shell command is constructed.
 \end{enumerate}
-
-\begin{table}[!htbp]
-\centering
-\caption{The test suites.}
-\label{tab:tests}
-\small
-\renewcommand{\arraystretch}{1.2}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.3cm}>{\raggedright\arraybackslash}X}
-\toprule
-\textbf{Suite(s)} & \textbf{What is held}\\
-\midrule
-\texttt{logic}, \texttt{riskEngine}, \texttt{rca} & Layouts (2D and 3D), edge heat scale, risk, cascade, what-if, root-cause scoring\\
-\texttt{ml-engine}, \texttt{ml}, \texttt{load-model}, \texttt{rca-research} & Load-aware model (workload invariance, a fault seen during a load change), walk, propagation, hybrid fusion, learned directions, change points\\
-\texttt{pipeline}, \texttt{eval}, \texttt{purity} & End-to-end replay, scoring against a ledger, purity of algorithm modules\\
-\texttt{telemetry-platform.*} (eight files) & SSH connection, command catalogue, Docker parsers, CPU, units, service identity, storage, discovery, metric collector\\
-\texttt{sockets}, \texttt{requestStats}, \texttt{freshness} & Socket direction and recently closed sockets, request statistics, staleness\\
-\texttt{security}, \texttt{platform} & Command sanitising, portability across operating systems\\
-\texttt{edge-cases}, \texttt{sparse-traffic}, \texttt{target-model} & Missing data, idle services, per-target models\\
-\bottomrule
-\end{tabularx}
-\end{table}
 
 \section{The Two Custom Benchmark Hosts: ShopFlow and LedgerLine}
 \label{sec:benches}
@@ -380,34 +318,6 @@ sf-08-noisy-neighbor & A reporting job on the shared database slows checkout & c
 sf-09-cpu-throttle & Slow but healthy: a container throttled at a quarter of a core & catalog\\
 sf-10-poison-message & One un-processable message stops every confirmation e-mail & notifier\\
 sf-11-wrong-hostname & A renamed service still referenced by its old name & none\\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\section{Host and Mapper Diagnostic Tools}
-\label{sec:tools}
-``Nothing appears in the dashboard'' has two very different causes: the host cannot answer, or the mapper has a problem. \textbf{\texttt{npm run check-host}} checks one host step by step (SSH access, memory and disk, whether Docker answers within 25 seconds, whether the application answers, and which services each front end calls) and stops at the first problem it finds. \textbf{\texttt{npm run mapper-edges}} shows what the mapper currently knows about a project: its status, its service nodes, its connections and when each connection was last seen. Together they separate a host problem from a mapper problem within minutes. Before a demonstration, \textbf{\texttt{npm run preflight}} checks every project the mapper knows and prints GO or NO-GO, with the one action to take next to each problem. It confirms that each host answers on SSH, that its application answers, that the mapper receives live data, that no service is already degraded, no link already failing and no incident open, and that the host has memory and CPU to spare. For the benches it also opens the Grafana and Fault Lab tunnels, which \textbf{\texttt{npm run labs}} can reopen on their own. A written run sheet (\texttt{DEMO.md}) lists the steps and the timings measured in rehearsal.
-
-\section{The Evaluation Harness}
-\begin{table}[!htbp]
-\centering
-\caption{The evaluation harness and the experiments built on it.}
-\label{tab:harness}
-\small
-\renewcommand{\arraystretch}{1.2}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X}
-\toprule
-\textbf{Command or folder} & \textbf{Purpose}\\
-\midrule
-\texttt{npm run eval} & Record a fault-injection campaign and score the live mapper (observe, score, report)\\
-\texttt{npm run ml:compare} & Compare detectors and root-cause methods on the recorded runs\\
-\texttt{npm run ml:hybrid} & Fusion variants of rules and ML\\
-\texttt{npm run ml:predict} & Early warning and cascade prediction\\
-\texttt{npm run ml:synth} & Synthetic generator (amplification factor, class filter)\\
-\texttt{npm run ml:bench} & Cost of one decision window\\
-\texttt{v2/} & Studies: learned directions, change-point onset, fault diagnosis\\
-\texttt{paper/exp} & Curves, amplification, cascade, router and scaling data for the figures\\
-\texttt{run/recorded-runs} & The two recorded runs\\
 \bottomrule
 \end{tabularx}
 \end{table}

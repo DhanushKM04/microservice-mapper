@@ -35,11 +35,9 @@ The replay feeds the recorded data to the engine one reading at a time, just as 
 \item On workload shifts they are not alike. The adopted model is in alarm for 0\% of both recordings, the workload-blind family for 23--75\% and 52--96\%. Replacing the forests by a robust residual with the tail-aware spread gives the larger part of the improvement (control chart: 0\% and 0\%). The MAD spread alone is not enough (13\% and 31\%), because it treats bursty signals as Gaussian.
 \item The load factor removes what is left. Without it, the control chart still raises 1.2 and 1.9 false episodes per hour on the two recordings; with it, 0.0 and 1.0, and it is also the better of the two on the live faults (47.6\% against 46.4\% caught and named). The subspace residual is the strongest alternative (3\% and 4\% of the steady recording in alarm; 50\% caught and named on the live faults), but it raises 7.7 to 10.7 false episodes per hour on the steady steps, adapts more slowly, and its cost grows faster than linearly (Section~\ref{sec:cost}).
 \end{enumerate}
-We therefore adopted the load factor with the tail spread. We also report what it does not do. It is not more accurate than the forest on the injected faults (71\% against 69\% on the real ones, within the noise). A fault that begins during a large change of load can be masked, because the model then accepts a deviation that either hypothesis about the load would explain. Brownouts of nearly idle services remain the open problem for every model, since no signal moves, as in the earlier version.
+We therefore adopted the load factor with the tail spread. We also report what it does not do. It is not more accurate than the forest on the injected faults (71\% against 69\% on the real ones, within the noise). A fault that begins during a large change of load can be masked, because the model then accepts a deviation that either hypothesis about the load would explain. Brownouts of nearly idle services remain the open problem for every model, since no signal moves, as in the earlier version. Mild shifts are accepted as the new normal after 24 readings (two minutes); longer settings changed nothing on the injected faults but doubled the time in alarm on the real systems. The price is that a slow fault staying only mildly above the line is absorbed after two minutes.
 
-\paragraph{Sensitivity.} Figure~\ref{fig:zline} sweeps the alarm line. A looser line (2 spreads) raises detection to 94\% on the real faults, but also the false alarms on the workload recordings (15.0 episodes per hour). A tighter one (6 or 8 spreads) removes every false alarm on the workload recordings but loses detection: 87\% and 85\% on the real faults, 83\% and 75\% on the synthetic ones. The adopted line of 4 spreads is the loosest one that keeps the workload recordings quiet. The training window (60, 120 or 240 readings) and the slow reference (120, 360 or 720) matter little once they are long enough; a window of 60 readings makes the workload recordings noisy again (10.4 false episodes per hour). We also tried carrying the first model's range guard over to the residual, so that a value several floors beyond everything in the window counts as level one. It changed no result on any set of injected faults and added false alarms on the steady-load steps (4.8 episodes per hour at four floors, against 1.0 without it), so the adopted model has none.
-
-\paragraph{How quickly a mild shift becomes normal.} A deviation that stays between level one and three is accepted as the new normal after $24$ readings (two minutes). Waiting longer, $48$ to $240$ readings, changed nothing on the injected faults (\cn{} $71\%$ on the real ones and $78\%$ on the synthetic ones at every value; synthetic detection $88\%$ against $89$--$90\%$) and nothing on the workload recordings. It did double the time in alarm on the real systems ($6\%$ to $13\%$) and raised their false alarms from $2.3$ to $3.1$ per hour, because a service whose footprint changes after a restart stays in alarm until the change is accepted. The cost of the short setting is that a slow fault staying only mildly above the line is absorbed after two minutes, as with the simulated slow \texttt{payment} of Section~\ref{sec:engineslive}. A larger shift (level three or more) still needs thirty minutes.
+\paragraph{Sensitivity.} We swept the alarm line. A looser line (2 spreads) raises detection to 94\% on the real faults, but also the false alarms on the workload recordings (15.0 episodes per hour). A tighter one (6 or 8 spreads) removes every false alarm on the workload recordings but loses detection: 87\% and 85\% on the real faults, 83\% and 75\% on the synthetic ones. The adopted line of 4 spreads is the loosest one that keeps the workload recordings quiet. The training window (60, 120 or 240 readings) and the slow reference (120, 360 or 720) matter little once they are long enough; a window of 60 readings makes the workload recordings noisy again (10.4 false episodes per hour). We also tried carrying the first model's range guard over to the residual, so that a value several floors beyond everything in the window counts as level one. It changed no result on any set of injected faults and added false alarms on the steady-load steps (4.8 episodes per hour at four floors, against 1.0 without it), so the adopted model has none.
 
 \begin{table}[!htbp]
 \centering
@@ -74,13 +72,6 @@ Load factor, MAD spread & 71 & 3.8 & 43 & 16.3 & 79 & 0.6 & 10 & 6 \\
 \includegraphics[width=\textwidth]{fig_models.pdf}
 \caption[The candidate models on fault-free workload shifts and on injected faults]{The candidate models, compared two ways. (a) Time spent in alarm during the two fault-free workload recordings; lower is better. (b) Injected faults caught with the true cause named first, on the real, live and synthetic sets; higher is better.}
 \label{fig:models}
-\end{figure}
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\textwidth]{fig_zline.pdf}
-\caption[Sensitivity of the adopted model to its alarm line]{Sensitivity of the load-aware model to its alarm line $z_{\mathrm{line}}$ (the engine alarms at level 2, that is, at $2 z_{\mathrm{line}}$ spreads). (a) Faults detected, and caught and named, on the real and synthetic sets. (b) False alarms per fault-free hour on the real and live sets, and the share of time in alarm on the workload recordings.}
-\label{fig:zline}
 \end{figure}
 
 \subsection{Rules, the old ML and the new ML side by side}
@@ -128,9 +119,9 @@ Cost, 10 / 320 services (ms) & -- & 8.9 / 296 & 4.0 / 119\\
 \end{table}
 
 \subsection{Detection and root cause}
-Table~\ref{tab:main} compares the engines in one harness, now with the corrected ML engine included. On the real systems the hybrid and the ML engine name the true cause first for 71\% of all faults, against 63\% for the rule layer and 68\% for ranking by anomaly alone. The paired differences are shown in Figure~\ref{fig:forest}. They are smaller than in the first version of this report and no longer significant. Hybrid over rules is $+8.1$ points on the real systems (95\% CI $[-1.6, +17.7]$, $p = 0.117$) and $+5.6$ on the synthetic set ($[-0.6, +11.8]$, $p = 0.093$). Hybrid over the severity ranking is $+3.2$ and $+1.1$ points, and hybrid over the ML engine $0.0$ and $+0.6$. With 62 real faults, a difference below about ten points cannot be resolved. What the corrected engine does change is the false-alarm column. The ML engine alarms 2.3 times per fault-free hour on the real systems and 0.2 times on the synthetic set, the quietest row, and Section~\ref{sec:workloadres} shows that it stays silent when only the load moves. The hybrid raises more episodes (6.2 and 0.9) because the rule layer can also trigger it.
+Table~\ref{tab:main} compares the engines in one harness, now with the corrected ML engine included. On the real systems the hybrid and the ML engine name the true cause first for 71\% of all faults, against 63\% for the rule layer and 68\% for ranking by anomaly alone. The paired differences are smaller than in the first version of this report and no longer significant. Hybrid over rules is $+8.1$ points on the real systems (95\% CI $[-1.6, +17.7]$, $p = 0.117$) and $+5.6$ on the synthetic set ($[-0.6, +11.8]$, $p = 0.093$). Hybrid over the severity ranking is $+3.2$ and $+1.1$ points, and hybrid over the ML engine $0.0$ and $+0.6$. With 62 real faults, a difference below about ten points cannot be resolved. What the corrected engine does change is the false-alarm column. The ML engine alarms 2.3 times per fault-free hour on the real systems and 0.2 times on the synthetic set, the quietest row, and Section~\ref{sec:workloadres} shows that it stays silent when only the load moves. The hybrid raises more episodes (6.2 and 0.9) because the rule layer can also trigger it.
 
-The operating curves (Figure~\ref{fig:op}) explain why the comparison is delicate. The engines trade detection against false alarms along curves that nearly overlap. The hybrid and the ML engine sit on or near the upper envelope in both sets and stay above the rules at almost every false-alarm budget, so their advantage lies in a better operating point rather than a single threshold. Figure~\ref{fig:class} breaks \cn{} down by fault class. Most of the gain over the rules comes from stop faults (16 of 16 against 9 of 16 on the real systems), which is the effect of the \texttt{docker stop} fact, and on the synthetic set from flap faults (12 of 12 against 2 of 12). A brownout, in which a service keeps running but responds slowly instead of failing outright, remains the hardest fault class on the real systems.
+The operating curves (Figure~\ref{fig:op}) explain why the comparison is delicate. The engines trade detection against false alarms along curves that nearly overlap. The hybrid and the ML engine sit on or near the upper envelope in both sets and stay above the rules at almost every false-alarm budget, so their advantage lies in a better operating point rather than a single threshold. By fault class, most of the gain over the rules comes from stop faults (16 of 16 against 9 of 16 on the real systems), which is the effect of the \texttt{docker stop} fact, and on the synthetic set from flap faults (12 of 12 against 2 of 12). A brownout, in which a service keeps running but responds slowly instead of failing outright, remains the hardest fault class on the real systems.
 
 \begin{table}[!htbp]
 \centering
@@ -168,57 +159,13 @@ Hybrid + learned dir. & 93 [89, 97] & 81 & 93 & 75 [69, 81] & 0.9 & 5 \\
 \label{fig:op}
 \end{figure}
 
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\textwidth]{fig_forest.pdf}
-\caption[Paired differences in caught-and-named rate between engines]{Paired differences in caught-and-named rate between pairs of engines, in percentage points, with 95\% paired-bootstrap intervals. A filled marker means the interval excludes zero, so the difference is statistically significant; an open marker means it could be down to variation in the test faults.}
-\label{fig:forest}
-\end{figure}
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\textwidth]{fig_class.pdf}
-\caption[Caught-and-named rate by fault class]{Caught-and-named rate by fault class (percent; $n$ faults per class) for four rankers, on the real systems (a) and the synthetic held-out set (b). The engines behave differently by fault type, and brownouts remain the hardest class on the real systems.}
-\label{fig:class}
-\end{figure}
-
 \subsection{Which detector}
-Table~\ref{tab:roc} scores each model of normal as a service-level classifier. The simple rule z-score separates faulty from healthy services as well as or better than the learned models by AUROC \cite{fawcett2006roc}: 0.695 against 0.629 for the old forest and 0.665 for the load-aware model on the real systems, and 0.873 against 0.862 and 0.842 on the synthetic set. On average precision \cite{davis2006relationship}, which weighs the relatively few services that are actually faulty, the load-aware model beats every forest-family detector on both sets (0.313 against at most 0.290 on the real systems; 0.665 against at most 0.608 on the synthetic set) and is level with the rules on the synthetic set (0.666). On the real systems every detector finds it hard to tell a faulty service from a healthy one (AUROC 0.62 to 0.70), because many real faults hit services that carry almost no traffic.
+Scored as a service-level classifier, the models of normal separate faulty from healthy services about equally. The simple rule z-score separates faulty from healthy services as well as or better than the learned models by AUROC \cite{fawcett2006roc}: 0.695 against 0.629 for the old forest and 0.665 for the load-aware model on the real systems, and 0.873 against 0.862 and 0.842 on the synthetic set. On average precision \cite{davis2006relationship}, which weighs the relatively few services that are actually faulty, the load-aware model beats every forest-family detector on both sets (0.313 against at most 0.290 on the real systems; 0.665 against at most 0.608 on the synthetic set) and is level with the rules on the synthetic set (0.666). On the real systems every detector finds it hard to tell a faulty service from a healthy one (AUROC 0.62 to 0.70), because many real faults hit services that carry almost no traffic.
 
 We therefore did not choose the load-aware model for its detection score. We chose it because it handles changes of workload far better (Section~\ref{sec:whichmodel}). It also spends less time in alarm than the rules on the real systems (6\% against 9\%, Table~\ref{tab:main}), it separates the true source from services that are only affected, and it complements the rule detector: used together, the rule and ML alarms detect more synthetic faults than the rules alone (93\% against 89\%).
 
-\begin{table}[!htbp]
-\centering
-\caption[Service-level detection by detector (mean $\pm$ s.d]{Service-level detection by model of normal (mean $\pm$ s.d. over three seeds for the randomised detectors; the rule layer and the three residual models are deterministic).}
-\label{tab:roc}
-\footnotesize
-\begin{tabular}{lcccc}
-\toprule
- & \multicolumn{2}{c}{Real} & \multicolumn{2}{c}{Synthetic} \\
-Detector & AUROC & AP & AUROC & AP \\
-\midrule
-Rule z-score & 0.695$\pm$0.000 & 0.337$\pm$0.000 & 0.873$\pm$0.000 & 0.666$\pm$0.000 \\
-Isolation Forest (old) & 0.629$\pm$0.004 & 0.288$\pm$0.003 & 0.862$\pm$0.004 & 0.528$\pm$0.020 \\
-k-NN & 0.668$\pm$0.010 & 0.193$\pm$0.004 & 0.860$\pm$0.001 & 0.517$\pm$0.004 \\
-Mahalanobis & 0.650$\pm$0.003 & 0.290$\pm$0.004 & 0.868$\pm$0.001 & 0.608$\pm$0.006 \\
-HBOS & 0.620$\pm$0.005 & 0.274$\pm$0.006 & 0.853$\pm$0.004 & 0.473$\pm$0.030 \\
-Ensemble of four & 0.650$\pm$0.006 & 0.287$\pm$0.009 & 0.865$\pm$0.001 & 0.593$\pm$0.002 \\
-Control chart (no load factor) & 0.669$\pm$0.000 & 0.302$\pm$0.000 & 0.842$\pm$0.000 & 0.657$\pm$0.000 \\
-Subspace residual & 0.696$\pm$0.000 & 0.298$\pm$0.000 & 0.847$\pm$0.000 & 0.629$\pm$0.000 \\
-Load-aware residual (new) & 0.665$\pm$0.000 & 0.313$\pm$0.000 & 0.842$\pm$0.000 & 0.665$\pm$0.000 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
 \subsection{Detection delay and root-cause depth}
-Figure~\ref{fig:delay} shows how long each engine takes to detect a fault after it begins, as a cumulative distribution. On the real systems the hybrid's median delay is 11.3\,s, against 14.9\,s for the rules; adding the change-point alarm raises the detected fraction from 90\% to 95\% and brings the median down to 4.8\,s. The synthetic faults are abrupt, so there the curves nearly coincide (8.2\,s against 9.5\,s for the rules). The change-point alarm has a price, visible in Table~\ref{tab:main}: alarm time on the real systems rises from 8\% to 16\%. In the top $k$ (the \acc{1} and \acc{3} columns of Table~\ref{tab:main}) the ML-based rankers put the true cause first more often than the rules on the real systems (79\% against 70\% of the detected faults). By $k = 3$ the rankers converge near the 90\% detection ceiling, so most remaining misses are faults the engine never sees (brownouts on near-idle services) rather than faults it ranks badly.
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\textwidth]{fig_delay.pdf}
-\caption[Detection delay after fault onset as a cumulative distribution]{Detection delay after fault onset as a cumulative distribution (symmetric-log axis). Each legend gives the median delay over the detected faults, and each curve levels off at that engine's detection rate, so the gap above a curve is the faults it never detected.}
-\label{fig:delay}
-\end{figure}
+Detection delay is the time from the start of a fault to the first alarm. On the real systems the hybrid's median delay is 11.3\,s, against 14.9\,s for the rules; adding the change-point alarm raises the detected fraction from 90\% to 95\% and brings the median down to 4.8\,s. The synthetic faults are abrupt, so there the curves nearly coincide (8.2\,s against 9.5\,s for the rules). The change-point alarm has a price, visible in Table~\ref{tab:main}: alarm time on the real systems rises from 8\% to 16\%. In the top $k$ (the \acc{1} and \acc{3} columns of Table~\ref{tab:main}) the ML-based rankers put the true cause first more often than the rules on the real systems (79\% against 70\% of the detected faults). By $k = 3$ the rankers converge near the 90\% detection ceiling, so most remaining misses are faults the engine never sees (brownouts on near-idle services) rather than faults it ranks badly.
 
 \subsection{Ablation}
 \label{sec:ablation}
@@ -264,86 +211,23 @@ Figure~\ref{fig:cal} tests how well the system predicts which healthy service wi
 \end{figure}
 
 \subsection{Learned directions}
-Figure~\ref{fig:dirs} shows how well the system works out the direction of each service-to-service relationship, that is, which service calls which, for observed pairs that are true calls. When service names are available, the name rule gets 21 of 31 real pairs right and leaves 10 undecided, while the learned rule gets 27 of 31 right and 4 wrong. When names are hidden, the name rule cannot decide any pair, but the learned rule is unchanged, because it relies on other signals. On the synthetic set with names hidden, the learned rule is correct for 198 of 204 pairs against 95 of 204 for the name rule. Better directions bring only a small change in root-cause ranking. With names available, the learned directions do \emph{not} beat the name rule (68\% against 71\% on the real systems, $-3.2$ points, not significant). With names hidden, they reach 68\% against 66\% for the name rule, still short of the 71\% obtained with the true graph. Learned directions are therefore a robustness mechanism, not an accuracy gain.
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\textwidth]{fig_dirs.pdf}
-\caption[Call directions: name rule against learned rule]{Call directions. (a) For observed true-call pairs, the share that the name rule and the learned rule orient correctly, orient wrongly or leave undecided, with service names visible and hidden. (b) How accurately each individual signal finds the call direction on the synthetic set with names hidden.}
-\label{fig:dirs}
-\end{figure}
+We measured how well the system works out the direction of each service-to-service relationship, that is, which service calls which, for observed pairs that are true calls. When service names are available, the name rule gets 21 of 31 real pairs right and leaves 10 undecided, while the learned rule gets 27 of 31 right and 4 wrong. When names are hidden, the name rule cannot decide any pair, but the learned rule is unchanged, because it relies on other signals. On the synthetic set with names hidden, the learned rule is correct for 198 of 204 pairs against 95 of 204 for the name rule. Better directions bring only a small change in root-cause ranking. With names available, the learned directions do \emph{not} beat the name rule (68\% against 71\% on the real systems, $-3.2$ points, not significant). With names hidden, they reach 68\% against 66\% for the name rule, still short of the 71\% obtained with the true graph. Learned directions are therefore a robustness mechanism, not an accuracy gain.
 
 \subsection{Early warning and fault diagnosis}
-\paragraph{Early warning.} The system tries to flag a fault before the normal alarm by watching for recent changes that go beyond what the workload explains: the trend forecast fits a straight line to the recent deviations from what the load predicts. On the synthetic set it warned before the alarm for 13 of 178 faults, mostly memory leaks (7 of 18), plus 4 of 25 latency faults and 2 of 26 brownouts (Figure~\ref{fig:early}). The warnings came a median of 25\,s early, with about 0.8 false warning episodes per fault-free hour. The earlier version, which used the raw readings, warned for 16 faults and did better on brownouts (5 of 26). On the real systems it gave no early warning for any of the 62 faults, which all began abruptly, and raised 6.9 false warning episodes per hour. Early warning of gradual faults therefore remains the weakest part of the system.
+\paragraph{Early warning.} The system tries to flag a fault before the normal alarm by watching for recent changes that go beyond what the workload explains: the trend forecast fits a straight line to the recent deviations from what the load predicts. On the synthetic set it warned before the alarm for 13 of 178 faults, mostly memory leaks (7 of 18), plus 4 of 25 latency faults and 2 of 26 brownouts. The warnings came a median of 25\,s early, with about 0.8 false warning episodes per fault-free hour. The earlier version, which used the raw readings, warned for 16 faults and did better on brownouts (5 of 26). On the real systems it gave no early warning for any of the 62 faults, which all began abruptly, and raised 6.9 false warning episodes per hour. Early warning of gradual faults therefore remains the weakest part of the system.
 
-\paragraph{Fault type.} The system also tries to name the type of fault (Figure~\ref{fig:diag}). Given the actual faulty service, the random forest names the type correctly for 99\% of the synthetic faults 60\,s after the alarm. Given the engine's own suspect, which may be wrong, accuracy drops to 79\%, because a wrong suspect is rarely typed correctly. On the real systems a simple hand-written decision list works better: 64\% on the suspect and 84\% on the actual faulty service. The learned models struggle because real faults behave differently from the synthetic ones they were trained on: real flaps are pause cycles, and real brownouts on idle services show none of the throttling seen in the simulator.
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\textwidth]{fig_early.pdf}
-\caption[Early warning by fault class and lead time]{Early warning. (a) Share of faults of each type that were warned before the normal alarm. (b) Distribution of the lead time between the warning and the alarm.}
-\label{fig:early}
-\end{figure}
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\textwidth]{fig_diag.pdf}
-\caption[Fault-type diagnosis]{Fault-type diagnosis. (a) Confusion matrix of the random forest on the engine's suspect 60\,s after the alarm (synthetic held-out set); cells show counts and the shading is the share within each actual fault type. (b) Diagnosis accuracy as more telemetry arrives after the alarm, given the true faulty service and given the engine's own suspect.}
-\label{fig:diag}
-\end{figure}
+\paragraph{Fault type.} The system also tries to name the type of fault. Given the actual faulty service, the random forest names the type correctly for 99\% of the synthetic faults 60\,s after the alarm. Given the engine's own suspect, which may be wrong, accuracy drops to 79\%, because a wrong suspect is rarely typed correctly. On the real systems a simple hand-written decision list works better: 64\% on the suspect and 84\% on the actual faulty service. The learned models struggle because real faults behave differently from the synthetic ones they were trained on: real flaps are pause cycles, and real brownouts on idle services show none of the throttling seen in the simulator.
 
 \subsection{Cost}
 \label{sec:cost}
-Nothing in the pipeline needs labels or a GPU, and it fits on a single core. Figure~\ref{fig:scale} gives the time for one full decision window (container facts, model of normal, random walk and forecast) on random call graphs of 10 to 320 services, measured once every service has had time to build its model. The adopted load-aware model takes about $0.37$\,ms per service per window, and the time grows linearly with the number of services: 4.0\,ms for 10, 26.8\,ms for 80 and 119\,ms for 320 (95th percentile 356\,ms). All of these stay far below the 5\,s collection period. The old forest cost about $0.9$\,ms per service (296\,ms for 320) with 95th-percentile windows nine times the mean, because every service refits at once every ten readings. The load-aware model refreshes its baselines every four readings with a much smaller peak (about three times the mean). The subspace residual grows faster than linearly (1.2\,s for 320 services, with 11\,s windows at the 95th percentile) because its covariance has one row per service-signal pair. On the two benches (12 and 13 services) a window takes about 5\,ms. All figures are wall-clock times on one core of a shared four-core virtual machine, and the setup was not tuned for benchmarking.
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\textwidth]{fig_scale.pdf}
-\caption[Cost of one decision window against the number of services]{Cost of one decision window against the number of services (single core, logarithmic axes; the dashed line is the 5\,s collection period). (a) Mean milliseconds per window for each model of normal, the random walk and the cascade risk alone. (b) Milliseconds per service per window.}
-\label{fig:scale}
-\end{figure}
-
-\subsection{Case studies}
-Figure~\ref{fig:case} follows three real incidents. We picked them by fault class before looking at how the engine did. Panel (a) is a memory leak that coincides with several outages. The engine puts the stopped containers first, which is right, and only a model of concurrent faults could improve on that. Panel (b) is a crash loop that the engine names correctly about 30\,s after the first kill and keeps naming between kills. Panel (c) is a brownout on an almost idle service: no alarm ever fires, the open problem shown in Figure~\ref{fig:class}.
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=0.86\textwidth]{fig_case.pdf}
-\caption[Three real incidents]{Three real incidents, drawn as heat maps of the ML level for the services that matter most. The blue box outlines the fault and grey dashed boxes outline faults that overlapped it. Black squares are container facts. The green line is the first alarm in the window; an alarm still running from an earlier fault starts at the left edge. Under each map, a strip shows whether the engine's top-ranked service was the true cause.}
-\label{fig:case}
-\end{figure}
-
-\subsection{The three engines on one live fault}
-\label{sec:engineslive}
-To show what the Detection engines page adds, the simulator was run with a slow \texttt{payment} service (CPU saturated at 97\% from second 30 of the fault run; \texttt{orders} follows at 86\% twelve seconds later), the ground-truth root cause being \texttt{payment}. The three engines were read every four seconds through the page's API after a 260-second quiet period (Table~\ref{tab:live}).
-\begin{table}[!htbp]
-\centering
-\caption[One simulated fault: each engine's first suspect over time]{One simulated fault (slow \texttt{payment}): each engine's first suspect and its peak against its own alarm line, at three moments after the onset. The simulator reports every two seconds, so 24 readings are 48 s here (two minutes on a real host).}
-\label{tab:live}
-\footnotesize
-\renewcommand{\arraystretch}{1.2}
-\begin{tabular}{l>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.3\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}}
-\toprule
-\textbf{Engine} & \textbf{+5 s: payment only} & \textbf{+20 to +70 s: both saturated} & \textbf{after +75 s}\\
-\midrule
-Rules & payment (3.0$\times$) & orders (3.7$\times$), payment second (3.0$\times$) & the same\\
-ML & payment (88\% of the walk), peak 1.3 & payment (57\%), orders (43\%), peak 1.3 & absorbed: no alarm\\
-Hybrid & payment & payment (0.91), orders (0.87) & orders (alarm kept by the rules)\\
-\bottomrule
-\end{tabular}
-\end{table}
-This is one simulated fault and an illustration, not evidence. It shows the mechanism the evaluation measures at scale: the rule layer ranks the loudest service first, so it blames \texttt{orders} as soon as both are saturated, while the ML engine lets the walk keep the blame on the source. It also shows the price of the two-minute drift rule (Section~\ref{sec:whichmodel}): a saturation that lasts longer than the acceptance time is absorbed as the new normal and the ML alarm clears. The hybrid keeps alarming because of the rule layer, but its ranking then follows the rules.
+Nothing in the pipeline needs labels or a GPU, and it fits on a single core. We timed one full decision window (container facts, model of normal, random walk and forecast) on random call graphs of 10 to 320 services, measured once every service has had time to build its model. The adopted load-aware model takes about $0.37$\,ms per service per window, and the time grows linearly with the number of services: 4.0\,ms for 10, 26.8\,ms for 80 and 119\,ms for 320 (95th percentile 356\,ms). All of these stay far below the 5\,s collection period. The old forest cost about $0.9$\,ms per service (296\,ms for 320) with 95th-percentile windows nine times the mean, because every service refits at once every ten readings. The load-aware model refreshes its baselines every four readings with a much smaller peak (about three times the mean). The subspace residual grows faster than linearly (1.2\,s for 320 services, with 11\,s windows at the 95th percentile) because its covariance has one row per service-signal pair. On the two benches (12 and 13 services) a window takes about 5\,ms. All figures are wall-clock times on one core of a shared four-core virtual machine, and the setup was not tuned for benchmarking.
 
 \subsection{Operational findings from the benchmark hosts}
 \label{sec:hostfindings}
 Operating the benchmark hosts produced several findings that changed the tools.
 \begin{itemize}
 \item A host too small for its workload looks like a mapper fault. The OpenTelemetry demo ran on a 2-vCPU, 4 GiB instance, with a load average of about 25 and 3.6 of 3.8 GiB of memory in use, no swap, and Docker did not answer within 25 seconds; the dashboard showed no services. A second host with 4 GiB of swap and a load average of 0.2 ran 27 containers of a social-network benchmark normally. The lesson is operational: the mapper depends on the host's Docker daemon answering, and a host that cannot answer shows nothing. The check tool now says so in one step.
-\item Idle front ends have no edges. On a healthy social-network host, the front-end containers showed no outgoing sockets when sampled, because nothing was calling them; an undeclared edge expires ten minutes after its last traffic. A front end that is idle therefore has no edge until traffic arrives, which is correct behaviour but looks like a fault. Declared edges from the Compose file keep an idle link on the screen.
-\item The traffic controller only knew five project names, so a benchmark host called anything else could not be driven. A generic workflow now covers projects it does not recognise.
 \item Expected business errors looked like faults. Counting every 4xx response as a failure made a healthy LedgerLine link read 22\% failing and ShopFlow's checkout permanently amber; links now count only 5xx responses.
-\item Load profiles did not load. With per-step think times of seconds, 150 heavy users sent about seven requests per second; the profiles now shorten the think time as well as adding users.
-\item A recreated container became a stranger. Each restart or injected crash gave the container a new identifier and, until the next discovery pass, a new node with no history; matching by Compose name and immediate rediscovery removed the duplicate.
 \end{itemize}
 
 In the rehearsal of the live demonstration on ShopFlow (\texttt{payments} paused for 60\,s through the Fault Lab), the service turned red about 15\,s after the pause and the link into it went amber and then red within 30 to 45\,s as errors rose. An incident of severity HIGH opened with \texttt{shopflow:payments} as its root cause, and it resolved by itself when the fault ended; the link returned to green about two minutes later, in line with the two-minute aggregation window.
@@ -374,25 +258,6 @@ LedgerLine & off & 95\% & 40 [22, 61] & 70 [48, 85] & 3.9 & 3.1\\
 {\footnotesize Delay is the median time from fault onset to the first alarm; FA/h is false-alarm episodes per fault-free hour.}
 \end{table}
 
-\begin{table}[!htbp]
-\centering
-\caption{Top-1 and Top-3 root-cause accuracy (\%) by fault class in the live campaigns (on / off).}
-\label{tab:liveclass}
-\small
-\renewcommand{\arraystretch}{1.15}
-\begin{tabular}{lrrrr}
-\toprule
- & & & \textbf{ShopFlow} & \textbf{LedgerLine}\\
-\textbf{Fault class} & \textbf{Faults} & & \textbf{Top-1 / Top-3} & \textbf{Top-1 / Top-3}\\
-\midrule
-Brownout & 6 & on / off & 0 / 17 \hspace{4pt} 0 / 0 & 0 / 0 \hspace{4pt} 0 / 20\\
-Crash & 6 & on / off & 33 / 83 \hspace{4pt} 33 / 100 & 80 / 80 \hspace{4pt} 33 / 83\\
-Pause & 7 & on / off & 57 / 100 \hspace{4pt} 29 / 100 & 86 / 100 \hspace{4pt} 86 / 100\\
-Stop & 2 & on / off & 50 / 100 \hspace{4pt} 50 / 100 & 50 / 100 \hspace{4pt} 0 / 50\\
-\bottomrule
-\end{tabular}
-\end{table}
-
 \textbf{What the numbers show.} Every fault but one was detected in both systems, and the true cause was within the top three suspects in 65 to 71\,\% of the faults. The differences between the on and off rows are 9 and 15 points of Top-1, and the false-alarm column moves in opposite directions (more with auto-restart on in ShopFlow, fewer in LedgerLine). With 21 faults the intervals overlap completely, so none of these differences can be called an effect of auto-restart. Brownouts are the weak class in all four runs (no Top-1 at all), which agrees with the 62-fault results of Section~\ref{sec:resultsmain}.
 
 \textbf{Why there was no effect to find.} The log of each run shows what auto-restart actually did. It restarted no container of the bench under test. The one restart in each ``on'' run was of the \emph{other} bench's message bus, which had been stopped by hand to keep one bench per run and which exited with code 1; the mapper, which sees every container on the host, restarted it. That is an artefact of the setup and is reported as such. Three properties of the mapper and the benches explain the rest:
@@ -403,23 +268,8 @@ Stop & 2 & on / off & 50 / 100 \hspace{4pt} 50 / 100 & 50 / 100 \hspace{4pt} 0 /
 \end{itemize}
 
 \begin{sloppypar}
-\textbf{A direct test with long outages.} To give auto-restart a chance to act, \texttt{cart} and \texttt{payments} were each stopped for 5 minutes by the Fault Lab (\texttt{run/scripts/autorestart-stop-test.sh}), with the state of each container sampled every 2 seconds. Table~\ref{tab:stoptest} shows no difference: the mapper left the containers down in both modes.
+\textbf{A direct test with long outages.} To give auto-restart a chance to act, \texttt{cart} and \texttt{payments} were each stopped for 5 minutes by the Fault Lab (\texttt{run/scripts/autorestart-stop-test.sh}), with the state of each container sampled every 2 seconds. There was no difference: \texttt{cart} stayed down for 299 and 298\,s and \texttt{payments} for 301\,s in both modes, so the mapper left the containers down either way.
 \end{sloppypar}
-
-\begin{table}[!htbp]
-\centering
-\caption{Time a stopped container stayed down, with auto-restart on and off (injector releases it after 300\,s).}
-\label{tab:stoptest}
-\small
-\begin{tabular}{lrr}
-\toprule
-\textbf{Container} & \textbf{On (s)} & \textbf{Off (s)}\\
-\midrule
-cart & 299 & 298\\
-payments & 301 & 301\\
-\bottomrule
-\end{tabular}
-\end{table}
 
 \textbf{Conclusion.} On these benchmarks auto-restart is inert: it neither helped nor hurt detection or root-cause accuracy beyond run-to-run variation, and the rule that skips exit code 0 means a deliberate stop is never undone. It would matter on a host whose containers have no restart policy and exit with a failure code, which these benches do not model, so that case is untested. Switching it off for evaluation remains the safe default, because the mapper then cannot heal what the injector breaks.
 
@@ -433,13 +283,13 @@ payments & 301 & 301\\
 \section{Discussion and Threats to Validity}
 \textbf{Construct validity.} The injector's ledger is the ground truth. It names the structural root cause and the services able to suffer. Whether a service visibly suffers depends on protections the ledger does not model, so cascade recall understates true propagation. The offline recordings keep no edge evidence, which leaves the evidence weighting of Section~\ref{sec:graph} unmeasured.
 
-\textbf{Internal validity.} The authors chose the settings. We swept the alarm line, window and slow reference of the load-aware model over all recordings together (Figure~\ref{fig:zline}), which amounts to tuning on test data; the adopted values sit in the sweep's flat region, not at its maximum. On the synthetic track a disjoint tuning split picked the settings and the test split was scored once. On the real track no held-out system exists, so the real numbers run optimistic by an unknown margin. We found the two container facts by inspecting the real runs.
+\textbf{Internal validity.} The authors chose the settings. We swept the alarm line, window and slow reference of the load-aware model over all recordings together, which amounts to tuning on test data; the adopted values sit in the sweep's flat region, not at its maximum. On the synthetic track a disjoint tuning split picked the settings and the test split was scored once. On the real track no held-out system exists, so the real numbers run optimistic by an unknown margin. We found the two container facts by inspecting the real runs.
 
 \textbf{External validity.} Two real applications, one capture and live recordings on one machine limit the claim. Generators produced the workload recordings (organic or closed-loop), so a real day of users stays untested, and a fault that begins during a large change of load can hide behind the load-aware model. Architecture independence rests on the cross-system check and on synthetic topologies. It is argued, not proven. The simulator is also cleaner than a real system: restarts do not lower memory in it.
 
 \textbf{Conclusion validity.} With 62 real faults, no difference below about ten points is resolvable, and overlapping faults make the intervals optimistic. The workload claims rest on four fault-free recordings of 62 and 72 minutes. The effect is large (0\% against 23 to 96\% of the time in alarm), but four recordings are few.
 
-\textbf{Auto-restart.} The mapper can restart crashed containers on a target (Section~\ref{sec:tools}, Chapter~\ref{ch:system}). Live campaigns with the feature on and off showed no effect on these benches (Section~\ref{sec:live}). Even so, switch it off for evaluation runs so the mapper cannot heal the faults the injector applies.
+\textbf{Auto-restart.} The mapper can restart crashed containers on a target (Chapter~\ref{ch:system}). Live campaigns with the feature on and off showed no effect on these benches (Section~\ref{sec:live}). Even so, switch it off for evaluation runs so the mapper cannot heal the faults the injector applies.
 
 \section{Comparison with Existing Approaches}
 The published methods in Table~\ref{tab:litreview} were not re-implemented on our recordings, so there is no head-to-head accuracy table against them. What is compared head to head are the baselines that those methods build on: the rule layer, ranking by anomaly alone (the severity ranking), the walk, and the ML engine in its two versions. Table~\ref{tab:vsexisting} sets the measured results beside the qualitative properties of Chapter~\ref{ch:lit}.

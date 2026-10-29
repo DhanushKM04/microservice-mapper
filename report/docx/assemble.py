@@ -491,6 +491,36 @@ def frame(sectPr):
         pgb.append(e_)
     sectPr.find(W('pgMar')).addnext(pgb)
 for sct in T.element.body.iter(W('sectPr')): frame(sct)
+
+# multi-panel figures: (image, "(a) ..." label) pairs go two to a row in a borderless table
+def grid_panels():
+    def is_img(e): return e.tag == W('p') and 'a:blip' in e.xml and not Paragraph(e, T).text.strip()
+    def is_sub(e): return e is not None and e.tag == W('p') and re.match(r'^\([a-d]\) ', Paragraph(e, T).text) is not None
+    kids = list(T.element.body.iterchildren()); i = 0
+    while i < len(kids):
+        pairs = []; j = i
+        while j + 1 < len(kids) and is_img(kids[j]) and is_sub(kids[j + 1]):
+            pairs.append((kids[j], kids[j + 1])); j += 2
+        if len(pairs) < 2: i += 1; continue
+        tbl = T.add_table(rows=(len(pairs) + 1) // 2, cols=2)._tbl
+        kids[i].addprevious(tbl)
+        tblPr = tbl.find(W('tblPr'))
+        w_ = OxmlElement('w:tblW'); w_.set(W('type'), 'pct'); w_.set(W('w'), '5000'); tblPr.append(w_)
+        jc = OxmlElement('w:jc'); jc.set(W('val'), 'center'); tblPr.append(jc)
+        cells = [tc for tr in tbl.findall(W('tr')) for tc in tr.findall(W('tc'))]
+        for (img, sub), tc in zip(pairs, cells):
+            for p_ in tc.findall(W('p')): tc.remove(p_)
+            for ext in img.iter('{%s}extent' % NS['wp']):
+                cx, cy = int(ext.get('cx')), int(ext.get('cy')); k = min(Cm(7.4) / cx, Cm(6.0) / cy)
+                ext.set('cx', str(int(cx * k))); ext.set('cy', str(int(cy * k)))
+                for a_ext in img.iter('{%s}ext' % NS['a']):
+                    if a_ext.get('cx'): a_ext.set('cx', str(int(cx * k))); a_ext.set('cy', str(int(cy * k)))
+            Paragraph(img, T).paragraph_format.space_after = Pt(0)
+            tc.append(img); tc.append(sub)
+        for tc in cells[len(pairs):]:
+            if not tc.findall(W('p')): tc.append(OxmlElement('w:p'))
+        kids = list(T.element.body.iterchildren()); i = kids.index(tbl) + 1
+grid_panels()
 json.dump({'chapters': CHAPTERS, 'figs': FIGS, 'tabs': TABS}, open(f'{B}/index.json', 'w'), indent=1)
 for n_, dp in enumerate(T.element.body.iter('{%s}docPr' % NS['wp']), 1): dp.set('id', str(n_))
 for n_, cp in enumerate(T.element.body.iter('{http://schemas.openxmlformats.org/drawingml/2006/picture}cNvPr'), 1): cp.set('id', str(n_))
