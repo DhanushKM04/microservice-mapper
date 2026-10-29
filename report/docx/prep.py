@@ -64,6 +64,43 @@ def figdiagram(t):
         i = j
     return out
 
+
+def restructure_figures(t):
+    """Every figure becomes plain images (each with its (a)/(b) label) followed by caption paragraphs that carry
+    LaTeX's own figure number. No figure environment and no image tables reach pandoc, so nothing is squeezed or cropped."""
+    def one(m):
+        b = m.group(0)
+        imgs = [(o or '', p_) for o, p_ in re.findall(r'\\includegraphics(?:\[([^\]]*)\])?\{([^}]+)\}', b)]
+        subs = [re.sub(r'\\small\s*', '', x).strip() for x in re.findall(r'\\small\s*(\([a-z]\)[^&\\{}]*(?:\\texttt\{[^}]*\}[^&\\{}]*)*)', b)]
+        caps = []
+        for cm in re.finditer(r'\\caption(?:\[[^\]]*\])?\{', b):
+            j = cm.end(); d = 1; k = j
+            while d:
+                if b[k] == '{': d += 1
+                elif b[k] == '}': d -= 1
+                k += 1
+            text = b[j:k - 1]
+            lab = re.search(r'\\label\{(fig:[^}]+)\}', b[k:k + 200])
+            num = LABEL.get(lab.group(1), '?') if lab else '?'
+            caps.append((num, text))
+        def img(i):
+            o, path = imgs[i]
+            w = re.search(r'width=([0-9.]+)\\(?:text|line)width', o)
+            frac = float(w.group(1)) if w else 1.0
+            frac = 0.88 if frac < 0.6 and len(imgs) > 1 and '\\linewidth' not in o else (0.62 if '\\linewidth' in o else min(frac, 0.95))
+            out = '\n\n\\includegraphics[width=%.2f\\textwidth]{%s}\n\n' % (frac, path)
+            if i < len(subs): out += subs[i].strip() + '\n\n'
+            return out
+        out = ''
+        if len(caps) == len(imgs) and len(imgs) > 1:
+            for i in range(len(imgs)):
+                out += img(i) + '@@FIGCAP:%s@@ %s\n\n' % caps[i]
+        else:
+            for i in range(len(imgs)): out += img(i)
+            for c in caps: out += '@@FIGCAP:%s@@ %s\n\n' % c
+        return out
+    return re.sub(r'\\begin\{figure\}.*?\\end\{figure\}', one, t, flags=re.S)
+
 def algs(t):
     def one(m):
         body = m.group(0)
@@ -144,6 +181,7 @@ def convert(path, chap):
     t, ne = eqs(t, chap)
     t = figdiagram(t)
     t = re.sub(r'\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}', lambda m: '\\includegraphics{' + pngof(m.group(1)) + '}', t)
+    t = restructure_figures(t)
     t = algs(t); t = listings(t); t = tables(t); t = misc(t)
     t = cite(refsub(t))
     return t

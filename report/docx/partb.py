@@ -7,6 +7,7 @@ labels = json.load(open(f'{B}/labels.json'))
 t = re.sub(r'@@(?:ALG|LST):([^@]+)@@', lambda m: labels.get(m.group(1), '?'), t)
 t = re.sub(r'\\qquad \\text\{@@EQ([A-Z0-9.]+)@@\}', r'\\qquad (\1)', t)
 t = t.replace('\\section*{@@APPENDICES@@}', '')
+t = re.sub(r'@@FIGCAP:([^@]*)@@\s*', lambda m: '\\textbf{Figure ' + m.group(1) + ':} ', t)
 t = re.sub(r'\\chapter\{@@REFS@@\}', r'\\chapter*{References}', t)
 # number chapters, sections, subsections and captions by hand so the numbers match the report
 out = []; chap = 0; sec = sub = 0; app = 0; fig = {}; tab = {}

@@ -178,6 +178,30 @@ for el in pels:
             out.append(mkp('Subsection Heading', f'{chap_n}.{sec}.{sub} {txt}', keep_next=True)); continue
         if st in ('Heading4', 'Heading5'):
             e = copy.deepcopy(el); out.append(e); continue
+        if txt.startswith('@@FIGCAP:'):
+            num = re.match(r'@@FIGCAP:([^@]*)@@', txt).group(1)
+            e = copy.deepcopy(el)
+            for ppr in e.findall(W('pPr')): e.remove(ppr)
+            done = False
+            for tnode in e.iter(W('t')):
+                if not done and tnode.text and '@@FIGCAP:' in tnode.text:
+                    tnode.text = re.sub(r'@@FIGCAP:[^@]*@@\s*', '', tnode.text); done = True
+            lab = 'Figure ' + num
+            first = OxmlElement('w:r'); rpr = OxmlElement('w:rPr'); rpr.append(OxmlElement('w:b')); first.append(rpr)
+            tt = OxmlElement('w:t'); tt.text = lab + ': '; tt.set('{http://www.w3.org/XML/1998/namespace}space', 'preserve'); first.append(tt)
+            e.insert(0, first)
+            pp = Paragraph(e, T); pp.style = T.styles['Normal']; pp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            pf = pp.paragraph_format; pf.line_spacing = 1.0; pf.space_after = Pt(10)
+            for r in pp.runs: r.font.size = Pt(11)
+            FIGS.append((lab, re.sub(r'^.*?: ', '', pp.text, count=1)))
+            MADE.add(id(e)); out.append(e); continue
+        if re.match(r'^\([a-d]\) ', txt) and len(txt) < 90:
+            e = copy.deepcopy(el)
+            for ppr in e.findall(W('pPr')): e.remove(ppr)
+            pp = Paragraph(e, T); pp.style = T.styles['Normal']; pp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            pf = pp.paragraph_format; pf.line_spacing = 1.0; pf.space_after = Pt(6)
+            for r in pp.runs: r.font.size = Pt(10)
+            MADE.add(id(e)); out.append(e); continue
         if st in ('ImageCaption', 'TableCaption', 'Caption'):
             kind = 'tab' if st == 'TableCaption' else 'fig'
             if txt.startswith('@@') : pass
