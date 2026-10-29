@@ -1,6 +1,6 @@
 # Part B split sheet (4 parts)
 
-About 19913 words of prose in total; each part holds roughly 4978. Tables, figures, equations and code listings come with the section they belong to.
+About 19897 words of prose in total; each part holds roughly 4974. Tables, figures, equations and code listings come with the section they belong to.
 
 ## Split 1: about 4631 words
 
@@ -20,7 +20,7 @@ From **5.8 Security Considerations** to **6.1.11 Early warning and fault diagnos
 
 Contains: 5.8 Security Considerations; 5.9 Testing and Validation; 5.10 The Two Custom Benchmark Hosts: ShopFlow and LedgerLine; 5.11 Host and Mapper Diagnostic Tools; 5.12 The Evaluation Harness; 6. Results, Analysis and Discussion; 6.1 Results
 
-## Split 4: about 4907 words
+## Split 4: about 4891 words
 
 From **6.1.12 Cost** to **When nothing shows up**. This part continues 6. Results, Analysis and Discussion (6.1 Results). 
 

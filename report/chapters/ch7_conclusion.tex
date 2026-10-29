@@ -33,7 +33,7 @@ Small teams running Docker Compose stacks that nobody wants to instrument can us
 
 \section{Limitations}
 \begin{itemize}
-\item Coarse signals. Eight metrics every five seconds. A brownout on an almost idle system. service never raises an alarm; no engine here catches it.
+\item Coarse signals. Eight metrics every five seconds. A brownout on an almost idle service never raises an alarm; no engine here catches it.
 \item Two real systems. Architecture independence is argued from a cross-system check and synthetic topologies, not proven. Real cascades were too rare in the recordings to test learned propagation on real data.
 \item Edge evidence is not isolated offline. The recordings do not retain edge evidence, so the effect of the evidence weighting is not measured.
 \item No scaling measurement. The cost was measured on random graphs of 10 to 320 services with synthetic readings, on a shared virtual machine; no real system of that size was observed.
