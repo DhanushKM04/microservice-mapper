@@ -65,18 +65,35 @@ settext(par(46), AY)
 p57 = par(57)
 p57.runs[0].text = '\nDEPARTMENT OF ' + DEPT + '\n'
 for r in p57.runs[1:]: r._r.getparent().remove(r._r)
-cert = (f'This is to certify that the Project Phase – II ({COURSE_CODE}) work entitled “{TITLE.upper()}” is a bonafide work carried out by '
-        + ', '.join(f'{n} ({u})' for n, u in ST) +
-        f' in partial fulfillment for the award of degree of Bachelor of Engineering in {DEPT_T} of Mangalore Institute of Technology & Engineering (Autonomous) during the year {AY}. '
-        'It is certified that all corrections and suggestions indicated for Internal Assessment have been incorporated in the report deposited in the departmental library. '
-        'The project has been approved as it satisfies the academic requirements in respect of project work prescribed for the Bachelor of Engineering degree.')
-settext(par(59), cert)
-p = par(64); p.runs[0].text = GUIDE + '\nProject Guide'
-for r in p.runs[1:]: r._r.getparent().remove(r._r)
-p = par(66); p.runs[0].text = f'{HOD}        Head of Dept. AI & ML'
-for r in p.runs[1:]: r._r.getparent().remove(r._r)
-p = par(71); p.runs[0].text = PRIN + '\nPrincipal'
-for r in p.runs[1:]: r._r.getparent().remove(r._r)
+p57.paragraph_format.space_before = Pt(54)   # room below the anchored MITE logo
+# wording follows the department's updated certificate (24-10-2026): degree awarded by VTU, key fields in bold
+cert_parts = [(f'This is to certify that the Project Phase – II ({COURSE_CODE}) work entitled ', False),
+              (f'“{TITLE.upper()}”', True), (' is a bonafide work carried out by ', False),
+              (', '.join(f'{n.upper()} ({u})' for n, u in ST), True),
+              (' in partial fulfillment for the award of degree of ', False),
+              (f'Bachelor of Engineering in {DEPT_T}', True), (' by ', False),
+              ('Visvesvaraya Technological University', True), (f', Belagavi, during the year {AY}. ', False),
+              ('It is certified that all corrections and suggestions indicated for Internal Assessment have been incorporated in the report deposited in the departmental library. '
+               'The project has been approved as it satisfies the academic requirements in respect of project work prescribed for the Bachelor of Engineering degree.', False)]
+pc = par(59)
+settext(pc, cert_parts[0][0])
+base = pc.runs[0]._r
+for text, bold in cert_parts[1:]:
+    r = copy.deepcopy(base); pc._p.append(r)
+    pc.runs[-1].text = text
+for r_, (_, bold) in zip(pc.runs, cert_parts): r_.bold = bold
+def signature(i, lines):
+    p = par(i); p.runs[0].text = '\n'.join(lines)
+    for r in p.runs[1:]: r._r.getparent().remove(r._r)
+    p.runs[0].bold = True
+signature(64, [GUIDE, 'Project Guide'])
+signature(66, [HOD, 'Head of Dept. AI & ML'])
+signature(71, [PRIN, 'Principal'])
+# the signature block is a three-column section; widen the outer columns so names stay on one line
+cols = els[67].find('.//' + qn('w:cols'))
+for c_, (w_, sp) in zip(cols.findall(qn('w:col')), [(3700, 200), (1569, 200), (3700, None)]):
+    c_.set(qn('w:w'), str(w_))
+    if sp is not None: c_.set(qn('w:space'), str(sp))
 for i in (64, 66, 71): blacken(par(i))
 
 # declaration
@@ -425,7 +442,7 @@ def tidy_lists():
     out_ = []
     prev_empty = False
     for k in kids:
-        is_empty_sh = k.tag.endswith('}p') and Paragraph(k, T).text.strip() == '' and Paragraph(k, T).style.name in ('Section Heading', 'Body Text') and 'sectPr' not in k.xml and 'w:br' not in k.xml
+        is_empty_sh = k.tag.endswith('}p') and Paragraph(k, T).text.strip() == '' and Paragraph(k, T).style.name in ('Section Heading', 'Body Text') and 'sectPr' not in k.xml and 'w:br' not in k.xml and 'w:drawing' not in k.xml
         if is_empty_sh and prev_empty: body.remove(k); continue
         prev_empty = is_empty_sh
 tidy_lists()
