@@ -521,6 +521,19 @@ def grid_panels():
             if not tc.findall(W('p')): tc.append(OxmlElement('w:p'))
         kids = list(T.element.body.iterchildren()); i = kids.index(tbl) + 1
 grid_panels()
+
+# reference list: single-spaced entries with a small gap, as is usual for a bibliography
+def tight_refs():
+    kids = list(T.element.body.iterchildren())
+    start = next((i for i, k in enumerate(kids) if k.tag == W('p') and Paragraph(k, T).text.strip() == 'References'), None)
+    if start is None: return
+    for k in kids[start + 1:]:
+        if k.tag != W('p'): continue
+        p_ = Paragraph(k, T)
+        if p_.text.startswith('Appendix ') or 'sectPr' in k.xml: break
+        if not p_.text.strip(): continue
+        pf_ = p_.paragraph_format; pf_.line_spacing = 1.0; pf_.space_before = Pt(0); pf_.space_after = Pt(5)
+tight_refs()
 json.dump({'chapters': CHAPTERS, 'figs': FIGS, 'tabs': TABS}, open(f'{B}/index.json', 'w'), indent=1)
 for n_, dp in enumerate(T.element.body.iter('{%s}docPr' % NS['wp']), 1): dp.set('id', str(n_))
 for n_, cp in enumerate(T.element.body.iter('{http://schemas.openxmlformats.org/drawingml/2006/picture}cNvPr'), 1): cp.set('id', str(n_))

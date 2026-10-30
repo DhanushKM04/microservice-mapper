@@ -3,22 +3,22 @@
 \label{ch:method}
 
 \section{Objective of the Study}
-The study asks how far an instrumentation-free, unsupervised pipeline can go in answering four operational questions about a running microservice system: is something wrong, where did it start, who is next, and what kind of fault is it. It also asks, with equal weight, how reliable the answers are. On the synthetic track, the settings were chosen on a tuning split kept apart from the data used for the reported numbers; on the real track, they were not tuned on a held-out system, and the report states this where it matters.
+This study evaluates what an instrumentation-free, unsupervised pipeline can achieve when diagnosing problems in running microservice systems. It focuses on four practical questions: whether a fault has occurred, which service most likely caused it, which services may be affected next, and what type of fault is present. It evaluates the reliability of these outputs, not detection alone: the measures cover detection quality, root-cause ranking, calibration of predictions, recovery of call directions and computational cost. For the synthetic experiments, settings were selected on a tuning split kept separate from the data used for the reported results; for the real systems, parameters were not tuned on a held-out system, and this is stated wherever it affects the interpretation of a result.
 
 \section{Method and Approach}
-The approach is a pipeline of small, separately testable models rather than one large model. Each stage has a stated input, a stated output, and a measured contribution (Section~\ref{sec:ablation}).
+The method uses a sequence of small models, each with a defined purpose, instead of one large model performing every task. Each stage has specific inputs, produces identifiable outputs and can be evaluated separately; its measured contribution is reported in Section~\ref{sec:ablation}. The stages are:
 \begin{enumerate}
-\item an \textbf{evidence-weighted graph} from observed sockets and declared dependencies;
-\item learned call directions for pairs the heuristic cannot orient;
-\item a \textbf{hybrid detector} of a load-aware residual model and a robust rule layer, with container facts;
-\item a \textbf{ranker} built on a deviation decomposition and a personalised random walk;
-\item a \textbf{cascade model} with Beta--Binomial edge probabilities \cite{gelman2013bda} and noisy-OR risk \cite{pearl1988}, plus trend-based early warning and change-point alarms;
-\item a \textbf{fault-type classifier} and runbook.
+\item an \textbf{evidence-weighted dependency graph}, built by combining observed socket connections with the dependencies declared in the application configuration;
+\item \textbf{learned call directions}, for observed connections that the initial heuristic cannot orient reliably;
+\item \textbf{hybrid anomaly detection}, combining a load-aware residual model with a robust rule-based detector and explicit container-state evidence;
+\item \textbf{root-cause ranking}, which decomposes each deviation into a service's own contribution and the part explained by other services, then runs a personalised random walk over the graph;
+\item \textbf{cascading-failure prediction}, with per-edge propagation probabilities from a Beta--Binomial model \cite{gelman2013bda} and risk combined by noisy-OR \cite{pearl1988}, plus trend-based early warnings and change-point alarms;
+\item \textbf{fault classification and runbooks}, which name the likely fault category and guide the operator's response.
 \end{enumerate}
-The evaluation then replays recorded runs through the engines and scores them against a ledger that the engines never see.
+After the experiments are recorded, the evaluation replays the recorded observations through the detection engines and compares their outputs with a fault ledger that is kept hidden from them, so the reference information is never an input to their decisions.
 
 \section{Measurement and Evaluation Parameters}
-Table~\ref{tab:measures} defines the measures. They are event-level on purpose: point-wise scoring with a window adjustment rewards an engine that flags one point of a long fault, which is not how an operator experiences an alarm \cite{wu2021flawed,kim2022rigorous,tatbul2018precision}.
+The system is evaluated with the event-level measures of Table~\ref{tab:measures}. Point-wise metrics can award credit for flagging a single point within a long fault, which overstates practical performance, because an operator needs meaningful alarms during real fault events \cite{wu2021flawed,kim2022rigorous,tatbul2018precision}.
 
 \begin{table}[!htbp]
 \centering
@@ -30,47 +30,48 @@ Table~\ref{tab:measures} defines the measures. They are event-level on purpose: 
 \toprule
 \textbf{Measure} & \textbf{Definition}\\
 \midrule
-Detected (Det.) & Share of faults for which an alarm during the fault (or within a 60\,s grace period) places a truly involved service in the top three\\
-Caught and named (\cn) & Share of all faults that are detected and for which the faulted service is first at the last alarming window before the fault heals\\
-\acc{k} & Share of detected faults whose true cause is in the top $k$\\
-False alarms per hour & Alarm episodes outside every fault window, per fault-free hour\\
-Alarm time & Fraction of fault-free time spent in alarm\\
-Detection delay & Seconds from fault onset to the first qualifying alarm\\
-AUROC, average precision & Service-level discrimination: positives are the faulted service during a fault; negatives are any service when no fault is active; container facts are excluded\\
-Brier score, ECE & Accuracy and calibration of who-is-next probabilities\\
-Direction accuracy & Share of observed true-call pairs oriented correctly, wrongly or left unresolved\\
-Cost & Milliseconds per decision window on one core\\
+Detected (Det.) & Proportion of faults for which an alarm raised during the fault, or within a 60\,s grace period, places a genuinely involved service among the top three candidates\\
+Caught and named (\cn) & Proportion of all faults that are detected and whose faulted service ranks first in the last alarming window before the fault heals\\
+\acc{k} & Proportion of detected faults whose actual cause is within the top $k$ candidates\\
+False alarms per hour & Alarm episodes outside every fault window, divided by the fault-free time in hours\\
+Alarm time & Proportion of fault-free time spent in alarm\\
+Detection delay & Seconds from fault onset to the first alarm that meets the detection criteria\\
+AUROC, average precision & Service-level discrimination: a positive is the faulted service during an active fault, a negative is any service when no fault is active; container facts are excluded\\
+Brier score, ECE & Accuracy and calibration of the predictions of which service is affected next\\
+Direction accuracy & Proportion of observed true-call pairs oriented correctly, oriented wrongly or left unresolved\\
+Cost & Milliseconds of processing for one decision window on one CPU core\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\paragraph{Two operating contracts.} Operators usually set a budget of false-alarm \emph{episodes} per fault-free hour. The budget alone can mislead: an alarm that never clears is still one episode, so an engine can stay within budget and be in alarm nearly all the time. That is why alarm time is reported as well. Our own earlier detector had few episodes yet spent 86\% of the real-system recordings in alarm, and the changes described in Section~\ref{sec:forest} brought that down to 5\%.
+\paragraph{Two operating contracts.} Two complementary measures describe false-alarm behaviour. An operator may set a limit on false-alarm \emph{episodes} per fault-free hour, but a continuously active alarm counts as only one episode however long it lasts, so the proportion of fault-free time spent in alarm must be measured as well. An earlier version of our detector had a low episode rate yet spent 86\% of the real-system fault-free time in alarm; the refinements described in Section~\ref{sec:forest} reduced this to 5\%.
 
 \section{Tools, Equipment and Resources}
-The server and the dashboard ran on an Apple Mac mini with Node.js 22. The target hosts were AWS EC2 \texttt{c7i-flex.large} instances (2 vCPUs, 4\,GiB) in \texttt{ap-south-1} running Ubuntu, Docker \cite{merkel2014docker} and Docker Compose. For the live recordings of Section~\ref{sec:livedesign} both benches ran in Docker on one Linux machine. ShopFlow (13 services) and LedgerLine (12 services) were the applications under test; Sock Shop, a DeathStarBench social network and the OpenTelemetry demo served during development. \texttt{traffic-gen} and the benches' own generators supplied load, and the blind Fault Lab supplied faults. Matplotlib drew the figures, and \LaTeX\ and Mermaid typeset this report. Table~\ref{tab:env} lists the software stack.
+The server and dashboard ran on an Apple Mac mini with Node.js 22. The monitored hosts were AWS EC2 \texttt{c7i-flex.large} instances (2 vCPUs, 4\,GiB) in the \texttt{ap-south-1} region, running Ubuntu, Docker \cite{merkel2014docker} and Docker Compose. For the live recordings of Section~\ref{sec:livedesign}, both test benches ran in Docker on a single Linux machine. The main applications under test were ShopFlow (13 services) and LedgerLine (12 services); Sock Shop, a DeathStarBench social network and the OpenTelemetry demo were used during development. Workloads came from \texttt{traffic-gen} and the benches' own generators, and faults from the blind Fault Lab. Matplotlib produced the figures, and \LaTeX\ and Mermaid were used to prepare this report. Table~\ref{tab:env} lists the software stack.
 
 \section{Experimental and Implementation Procedure}
+The experiments followed a sequence that collects observations under controlled workloads while keeping the fault reference information away from the detection process.
 \begin{enumerate}
-\item Prepare the applications. Start ShopFlow and LedgerLine with Docker Compose on the lab hosts.
-\item Connect the mapper. Add each host (address, user, key) in the dashboard; the server discovers containers and Compose dependencies and starts the 5-second cycle.
-\item Drive traffic. Run open-loop traffic with a daily wave, bursts, and flash crowds for 217 minutes per system.
-\item Inject faults blind. The injector draws faults from a Poisson process whose rate follows the load, applies them physically to containers, and writes the ledger to a private file.
-\item Record. The collector's readings and container facts are recorded in a trace format that the engines can replay offline.
-\item Replay and score. Each engine runs on the recorded trace, and scores are computed against the ledger after the run.
-\item Extend synthetically. A generator writes runs in the same format over 16 further topologies, tuning on one split and scoring once on a disjoint split.
-\item Report. Intervals, paired tests, an ablation study, and an amplification study are generated by scripts in the repository.
+\item Prepare the applications. ShopFlow and LedgerLine were launched on the lab hosts with Docker Compose.
+\item Connect the mapper. Each host was added in the dashboard with its address, user name and SSH key; the server discovered the running containers and Compose dependencies and began collecting every 5 seconds.
+\item Generate traffic. Open-loop workloads with a daily wave, bursts and flash crowds were applied to each system for 217 minutes.
+\item Inject faults without exposing the ledger. The injector drew fault events from a Poisson process whose rate followed the workload, applied them directly to containers and recorded the ground truth in a private file the engines could not access.
+\item Record observations. The collector's readings and container-state facts were stored in a trace format that the engines replay offline.
+\item Replay and evaluate. Each engine processed the recorded trace, and its results were scored against the private ledger after the run.
+\item Extend the evaluation with synthetic topologies. A generator produced runs in the same format over 16 further random topologies; settings were tuned on one split and the final scoring done once on a separate split.
+\item Produce the results. Scripts in the repository generated the confidence intervals, paired tests, the ablation and the amplification study.
 \end{enumerate}
 
 \section{The Models}
+This section describes the models of the pipeline, starting with the dependency graph and the call directions on which the detection, ranking and cascade stages depend.
 
 \subsection{The evidence-weighted graph}
 \label{sec:graph}
-Each edge has a \emph{confidence} $c(e)$, the strongest evidence behind it: $1.0$ for a call seen in request logs or oriented by a listening port, $0.85$ when only the ephemeral-port range orients it, $0.70$ when observed without direction evidence, $0.50$ when the direction is unresolved, and $0.40$ when the Compose file declares it but no traffic was ever seen. The \emph{dependency share} $d(e)$ of an edge leaving a caller is its slow-baseline traffic normalised over the caller's edges. The slow baseline matters: a link goes quiet exactly when its callee dies, so weighting by the instantaneous rate would make a dead dependency look less and less important. The weight is
+Each dependency edge is assigned a \emph{confidence} $c(e)$ from the strongest evidence available for it (Table~\ref{tab:conf}): request logs or a direction from the listening port, the ephemeral-port range, an observed connection without direction information, an unresolved direction, or a dependency declared in the Compose file with no observed traffic. The \emph{dependency share} $d(e)$ of an edge leaving a caller is its traffic normalised over the caller's other outgoing edges, using a slow baseline. The baseline matters because traffic on a dependency falls when the callee fails; with the instantaneous rate, a failing dependency would look less important exactly when it becomes unavailable. The edge weight combines the two,
 \[
 w(e) = \operatorname{clip}\bigl(c(e)\, d(e)\, \phi,\, 0,\, 1\bigr),
 \]
-with $\phi$ discounting fire-and-forget telemetry edges to a tenth. Table~\ref{tab:conf} lists the confidence of each kind of evidence. \emph{The offline benchmarks replay recordings that keep no edge evidence, so they use unit weights, and this report does not measure the effect of the evidence weighting.}
-
+where $\phi$ discounts fire-and-forget telemetry edges to one-tenth, reducing their influence on the application's dependency structure. \emph{The offline benchmarks replay recordings that do not preserve edge evidence, so those experiments use unit weights, and this report does not measure the effect of the evidence weighting.}
 
 \begin{table}[!htbp]
 \centering
@@ -83,83 +84,83 @@ with $\phi$ discounting fire-and-forget telemetry edges to a tenth. Table~\ref{t
 \midrule
 Seen in request logs, or oriented by a listening port & 1.00\\
 Oriented only by the ephemeral-port range & 0.85\\
-Observed, no direction evidence recorded & 0.70\\
-Observed, direction could not be decided & 0.50\\
-Declared in the Compose file, never seen carrying traffic & 0.40\\
+Observed, with no direction evidence recorded & 0.70\\
+Observed, but the direction could not be determined & 0.50\\
+Declared in the Compose file but never seen carrying traffic & 0.40\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Learned call directions}
 \label{sec:dirs}
-Most pairs are visible from both ends (15 of 32 pairs in one recorded system and 18 of 36 in the other), so the direction has to be worked out before a walk can follow it. The heuristic that ships with the mapper relies on names, assuming an entry point calls a service and a service calls a datastore, and it fails once names say nothing about roles. The alternative here learns each pair's direction online from the services' own histories, using neither labels nor names. Four \emph{dynamic} signals look at behaviour during trouble: symptoms that travel upward, traffic that drops downward, implication ($P(T_a \mid T_b) - P(T_b \mid T_a)$, where $T$ means ``in trouble'') and a Granger-style F-test on the symptom series. Two structural signals come from the observed graph: how deep a service sits below the entry point, and whether it reports request metrics itself (a datastore does not). The direction is the sign of $\sum_m \omega_m s_m(a,b)$, with weights $\omega_m \in \{0.5, 1, 2\}$ picked by grid search on the tuning split. If the magnitude is below $0.05$ the pair stays undecided.
+A single TCP connection may be visible from both of its endpoints, so the collector cannot assume that the container being inspected is the caller. In the recorded runs both ends were visible for 15 of 32 pairs in one system and 18 of 36 in the other, so the direction must be determined before a graph walk can follow it. The original heuristic infers roles from service names, for example an entry point calling an application service or an application service calling a datastore, and it becomes unreliable when names do not reveal roles. The system therefore learns each pair's direction online from the services' observed behaviour, without labelled examples or names, combining four dynamic and two structural signals. The dynamic signals are \emph{upward symptoms}, whether symptoms move from a dependency up to the services that rely on it; \emph{downward traffic drops}; \emph{implication}, $P(T_a \mid T_b) - P(T_b \mid T_a)$ where $T$ means ``in trouble''; and a \emph{Granger-style F-test} on the symptom series. The structural signals are a service's \emph{depth below the entry point} and whether it \emph{reports request metrics} itself, which a datastore does not. The direction is the sign of the weighted score $\sum_m \omega_m s_m(a,b)$, with weights $\omega_m \in \{0.5, 1, 2\}$ selected by grid search on the tuning split; a pair whose score magnitude is below $0.05$ stays unresolved, so uncertainty is kept instead of forcing a direction.
 
 \subsection{A load-aware model of normal}
 \label{sec:forest}
 \label{sec:load}
-A service is judged against its own recent past and never against a global threshold, since the metrics of different services differ by orders of magnitude. That alone falls short. CPU and network follow the work a service receives, so a model of ``normal readings'' fitted on a quiet stretch calls a busy stretch anomalous, and the reverse. The first version of this engine used a per-service Isolation Forest and made exactly that mistake: when traffic stopped, every service read as anomalous at once (Section~\ref{sec:workloadres}). The model below strips out the part of ``unusual'' that only means ``busier'' or ``quieter'' and judges what remains. A fault in one service changes that service, not all of them by the same amount.
+The system assesses each service by comparing its present state with its own recent history, never with a global threshold, because the metrics of different services vary by orders of magnitude: one service may handle 10 requests per second and another 10\,000. Judging against its own past is still not enough. CPU and network traffic directly reflect the work a service receives, so a model of normal readings learned during a quiet period calls a busy period anomalous, and the reverse. The original detector used a per-service Isolation Forest and made exactly this error: when traffic stopped, every service was flagged as anomalous at the same time (Section~\ref{sec:workloadres}). The improved model separates the effect of the workload from genuinely anomalous behaviour. A fault in one service changes the metrics of that service, not of all services by the same amount, and that is what the model looks for.
 
-\paragraph{Readings.} Each signal goes on a log scale with a unit below which a change is noise, $x_{s,f} = \log(v_{s,f} + u_f)$. The units are $u_f = 5$ for CPU (so a one-point blip on an idle service is no event), $1$ for memory, $2000$\,B/s for network and $0.1$ for request rate. A missing signal stays missing and never becomes zero.
+\paragraph{Readings.} Each signal is put on a log scale with a unit below which a change counts as noise, $x_{s,f} = \log(v_{s,f} + u_f)$, so small fluctuations are not picked up as anomalies. The units are $u_f = 5$ for CPU (so a one-point blip on an idle service is no event), $1$ for memory, $2000$\,B/s for network and $0.1$ for request rate. A missing signal remains missing and never becomes zero.
 
-\paragraph{Reference and load factor.} The reference $r_{s,f}$ is the median of a service's last $360$ readings (half an hour), so a short quiet spell does not move it. A signal \emph{carries traffic} if its reference sits at least $0.4$ above its idle level, $r_{s,f} - \log u_f \ge 0.4$; an idle database reads the same zeros whatever the load, so it says nothing about it. The \emph{load factor} is the median shift of the carrying signals of network in and out, request rate and CPU,
+\paragraph{Reference and load factor.} The reference $r_{s,f}$ is the median of a service's last 360 readings (about 30 minutes) rather than a single reading or an average, so a short quiet spell does not move it. A signal \emph{carries traffic} if its reference is well above its idle level, $r_{s,f} - \log u_f \ge 0.4$; a signal that stays at zero whatever the load says nothing about how much traffic the system carries. The \emph{load factor} is the median shift of the carrying signals of network in and out, request rate and CPU,
 \begin{equation}
 L(t) = \operatorname*{median}_{(s,f)\,\in\,\mathcal A(t)} \bigl( x_{s,f}(t) - r_{s,f} \bigr),
 \label{eq:load}
 \end{equation}
-where $\mathcal A(t)$ is the set of carrying signals, used only when at least two services contribute. A fault in a few services cannot move a median. $e^{L}$ is the factor by which the project's traffic changed, and the Detection engines page shows it.
+where $\mathcal A(t)$, the set of carrying signals, is used only when two or more services contribute. A fault in a few services cannot move a median, so $e^{L}$ is the factor by which the project's overall traffic changed, and the Detection engines page displays it so that users can see how the workload moved.
 
-\paragraph{Response.} A signal may ignore the load (a message bus idling at the same rate) or follow it (a gateway). The project's own data set the slope $b_f$: a ridge regression \cite{hoerl1970ridge} of the shifts $d_{s,f}(\tau) = x_{s,f}(\tau) - r_{s,f}$ on $L(\tau)$ over the carrying signals in the stored window,
+\paragraph{Response.} Signals do not all respond to the workload in the same way: some stay constant as the load changes (a message bus idling at the same rate) and others rise and fall with it (a gateway). The slope $b_f$ is learned from the project's own data by a ridge regression \cite{hoerl1970ridge} of each signal's shift $d_{s,f}(\tau) = x_{s,f}(\tau) - r_{s,f}$ on the load factor over the stored window,
 \begin{equation}
-b_f = \frac{\sum_{s,\tau} d_{s,f}(\tau)\,L(\tau) + \kappa\, b^{0}_f}{\sum_{s,\tau} L(\tau)^2 + \kappa},\qquad \kappa = 60,
+b_f = \frac{\sum_{s,\tau} d_{s,f}(\tau)\,L(\tau) + \kappa\, b^{0}_f}{\sum_{s,\tau} L(\tau)^2 + \kappa},\qquad \kappa = 60.
 \end{equation}
-pulled towards a prior $b^0_f$ ($1$ for network and requests, $0.4$ for CPU, $0$ for memory, errors, latency and throttling) while the load has barely varied, so it is usable before any load change has been seen.
+If the stored data show very little variation in workload, there is not enough information to learn the relationship, and the estimate stays close to a prior $b^0_f$ ($1$ for network and requests, $0.4$ for CPU, $0$ for memory, errors, latency and throttling). The model can therefore operate before any change of load has been seen.
 
-\paragraph{Residual and level.} A signal is judged under both hypotheses, $b = 0$ and $b = b_f$. For each, the window of the service's accepted readings gives a baseline $m^{(b)}$ (the median of $x_{s,f}(\tau) - b L(\tau)$) and a robust spread
+\paragraph{Residual and level.} A signal is judged under both hypotheses, $b = 0$ and $b = b_f$. For each, the window of the service's accepted readings gives a baseline $m^{(b)}$, the median of $x_{s,f}(\tau) - b L(\tau)$, and a robust spread
 \begin{equation}
-\sigma^{(b)} = \max\Bigl\{ 1.4826\operatorname{MAD},\ \tfrac{q_{0.9} - m^{(b)}}{1.2816},\ \phi_f \Bigr\},
+\sigma^{(b)} = \max\Bigl\{ 1.4826\operatorname{MAD},\ \tfrac{q_{0.9} - m^{(b)}}{1.2816},\ \phi_f \Bigr\}.
 \end{equation}
-the larger of the usual MAD spread and the distance to the 90th percentile in the direction that matters (both directions for traffic), with a floor $\phi_f$ at the smallest change worth noticing. The MAD alone treats a bursty signal as Gaussian and alarms on its ordinary bursts; the tail term keeps the alarm quiet (Section~\ref{sec:workloadres}). The deviation is
+The model takes the larger of the MAD spread and the distance to the 90th percentile, in the direction that matters (both directions for traffic), and never lets it fall below $\phi_f$, the smallest change worth detecting. MAD alone would treat the normal bursts of a bursty signal as faults; the 90th-percentile term recognises these fluctuations and avoids unnecessary alarms (Section~\ref{sec:workloadres}). The deviation from what the current workload predicts is
 \begin{equation}
 z_{s,f}(t) = \min_{b \in \{0,\, b_f\}} \frac{\bigl|\, x_{s,f}(t) - b L(t) - m^{(b)} \bigr|}{\sigma^{(b)}},
 \end{equation}
-so a signal is called unusual only when \emph{neither} way of following the load accounts for it. If the load is steady, the two hypotheses give the same answer and nothing is lost. Only increases of CPU, memory, throttling, errors and latency count, because less of them never signals a fault of the service itself and follows every restart; traffic counts in both directions. The service's level is
+so a signal is considered unusual only when \emph{neither} way of following the load explains it; when the workload is steady, both give the same result and nothing is lost. For CPU, memory, throttling, errors and latency only increases count, because a decrease does not indicate a fault of the service and follows every restart; traffic counts in both directions. Each service's level is
 \begin{equation}
 \operatorname{level}(s,t) = \max_f z_{s,f}(t) \,/\, z_{\mathrm{line}}, \qquad z_{\mathrm{line}} = 4,
 \label{eq:level}
 \end{equation}
-so level $1$ is the service's own alarm line, as before, and the hybrid alarm uses level $2$ ($z = 8$). The signals split into \emph{own} (CPU, memory, throttling), which a dependency cannot cause, and \emph{symptom} (traffic, errors, latency, network), which a service can inherit; the ranker uses the two levels separately. The model keeps the strongest signal and its $z$, so a verdict reads ``CPU 9.3 spreads from what the load predicts''.
+so level $1$ is the service's own alarm line, and the hybrid alarm uses level $2$ ($z = 8$) together with the rules. The signals are split into \emph{own} signals (CPU, memory, throttling), which a dependency cannot cause, and \emph{symptom} signals (traffic, errors, latency, network), which a service can inherit from a failing dependency; the ranker uses the two levels separately. The model keeps the strongest signal and its score to explain each verdict, for example ``CPU 9.3 spreads from what the load predicts''.
 
-\paragraph{Gate and drift.} Only readings under level $1$ join the window of $W = 120$ readings, so a fault never becomes the baseline. A small steady shift (level below $3$) becomes the new normal after two minutes (24 readings), a large one after thirty. That has a price: a mild fault lasting longer than two minutes gets absorbed and the model stops alarming on it (Section~\ref{sec:whichmodel}), while the rule layer and the container facts of the hybrid keep alarming. A service is judged only after $30$ readings. The model needs no labels, installs nothing on the target and makes one pass over the readings the collector already gathers; a median and a sort per signal, refreshed every four readings, dominate its cost.
+\paragraph{Gate and drift.} Only readings below level $1$ are added to the model's window of $W = 120$ readings, so a detected fault never becomes part of the baseline. A small, steady shift (level below 3) becomes the new normal after two minutes (24 readings), and a larger one after about thirty minutes. This has a limitation: a mild fault lasting longer than two minutes is gradually accepted as normal and the model stops alarming on it (Section~\ref{sec:whichmodel}), although the rule layer and the container facts of the hybrid continue to detect it. A service is evaluated once 30 readings have been collected. The model needs no labelled training data and installs nothing on the host; it processes the readings the collector already gathers, and most of its cost is the medians and sorts of each signal, refreshed every four readings.
 
 \subsection{Why the first model failed, and what was compared}
 \label{sec:candidates}
-The first engine kept two Isolation Forests per service, trained on a sliding window of that service's readings. They learn the shape of recent readings, and a change of workload falls outside that shape. Stopping the traffic made every service alarm together, and restoring it did so again. The three other detectors of the study (k-NN \cite{cover1967}, Mahalanobis \cite{mahalanobis1936}, HBOS \cite{goldstein2012hbos}) and their ensemble fail the same way, because all of them model the readings themselves. We therefore compared families of model that treat the workload explicitly, all unsupervised, all computed from telemetry the mapper already collects:
+The first engine had two Isolation Forests per service, trained on a sliding window of that service's most recent readings, and flagged a reading that differed from what it had learned. When traffic stopped, and again when it was restored, every service raised an alarm: the model had learned the shape of the recent readings, and a change of workload falls outside that shape. The three other detectors of the study, k-NN \cite{cover1967}, Mahalanobis \cite{mahalanobis1936} and HBOS \cite{goldstein2012hbos}, and their ensemble failed in the same way, because all of them model the readings themselves without considering that the workload may have changed. We therefore compared families of models that treat the workload explicitly, all unsupervised and all computed from telemetry the mapper already collects:
 \begin{itemize}
 \item the old per-service forest, the ensemble of four detectors, k-NN, Mahalanobis and HBOS (\emph{the workload-blind family});
-\item a \textbf{control chart}: the robust residual model above without a load factor (MAD spread, or the tail spread);
-\item a \textbf{subspace residual} model: the standardised readings of all services together, the top one or two principal directions of recent healthy readings taken as the shared causes, and the residual off that subspace scored (the multivariate process-monitoring approach \cite{lakhina2004diagnosing,jackson1979control});
-\item the \textbf{load-aware residual model}: the control chart with the load factor, with either the MAD spread or the tail spread.
+\item a \textbf{control chart}: the robust residual model above without a load factor, measuring the difference between the observed and expected readings with the MAD spread or the tail spread;
+\item a \textbf{subspace residual} model, which reads all services together instead of one at a time: the readings are standardised, the one or two main patterns shared by recent healthy readings are taken as the common causes, and a reading whose residual off that shared behaviour is large is flagged (the multivariate process-monitoring approach \cite{lakhina2004diagnosing,jackson1979control});
+\item the \textbf{load-aware residual model}: the control chart with the load factor, which removes the change explained by the workload and examines the remaining residual, with either the MAD spread or the tail spread.
 \end{itemize}
-Every candidate runs inside the same engine (container facts, persistence, random walk, forecast) so that only the model of normal changes.
+Every candidate runs inside the same engine, which supplies the same container facts, persistence, random walk and forecast, so the models are compared fairly and only the model of normal changes.
 
 \subsection{Rules and container facts}
-For each metric a robust, one-sided $z$-score (median and MAD, counting only the bad direction) yields a rule score $\rho_s$, scaled so that $1$ sits on its three-sigma line. An exited, paused, restarting or network-detached container is a fact, which counts as evidence and not as a degree. Two further facts were added after we looked at the real runs, because raw container state hides them. \code{docker stop} ends with exit code zero, which resembles a finished job, so a service that ran and then exits is marked \emph{stopped}. A crash loop appears healthy between kills, so two outages within three minutes mark one.
+For each metric, a robust one-sided $z$-score from the median and MAD yields a rule score $\rho_s$. Only the harmful direction counts (a rise in CPU, for instance, not a fall), and the score is scaled so that $1$ sits on its three-sigma line. A container that is exited, paused, restarting or detached from its network is treated as a fact: it counts as direct evidence, not as a degree of how unusual it is. After studying the real runs we found two situations in which the raw container state misses a problem, and added a fact for each. First, a service stopped deliberately with \code{docker stop} exits with code 0, which looks like a job that completed successfully, so a service that was running and then exits is marked \emph{stopped} whatever its exit code. Second, a service in a crash loop looks healthy between crashes, so two outages within three minutes mark it as crash-looping.
 
 \subsection{The hybrid alarm}
-Let $\lambda_s$ be a service's model level and $f_s \in \{0,1\}$ its fact flag. The hybrid alarms at window $t$ if
+The system combines two kinds of information to decide whether to raise an alarm: the model level $\lambda_s$ of each service and its fact flag $f_s \in \{0,1\}$, together with the rule score $\rho_s$. The hybrid alarms at window $t$ if
 \begin{equation}
 \max_s f_s = 1 \quad\text{or}\quad \max_s \lambda_s \ge \tau_\lambda \quad\text{or}\quad \max_s \rho_s \ge \tau_\rho,
 \end{equation}
-with $\tau_\lambda = 2$ and $\tau_\rho = 1.25$: the rules alone earn trust only well past their own line. In the live system, a fact raises an alarm immediately, and the other two conditions must hold for two consecutive windows. The offline evaluation demands two consecutive windows for all three, the stricter reading.
+with $\tau_\lambda = 2$ and $\tau_\rho = 1.25$, so the rules alone are trusted only well past their own line. In the live system a fact raises the alarm immediately, while the other two conditions must hold for two consecutive windows. The offline evaluation demands two consecutive windows for all three, the stricter reading.
 
 \subsection{Deviation decomposition and the random walk}
 \label{sec:rca}
-With own level $o(s)$, symptom level $\sigma(s)$ and callees $C(s)$,
+A problem seen in one service may be caused by another service it depends on. With own level $o(s)$, symptom level $\sigma(s)$ and callees $C(s)$,
 \begin{align}
 x(s) &= \gamma \max_{c \in C(s)} a(c), \nonumber\\
-\operatorname{raw}(s) &= \max\bigl(o(s),\, \max(0, \sigma(s) - x(s))\bigr),
+\operatorname{raw}(s) &= \max\bigl(o(s),\, \max(0, \sigma(s) - x(s))\bigr).
 \end{align}
-so a service whose symptoms a sick callee fully explains drops out, while one that is abnormal in its own resources stays. The ranker is a personalised-PageRank walk in the MonitorRank form \cite{kim2013monitorrank}. A walker on the directed graph steps to a callee $v$ with weight $w(u \to v)\, a(v)$, back to a caller with weight $\rho_{\mathrm b}\, a(u)$, and stays with weight $\max(0, a(u) - \max_c a(c), o(u))$, restarting on the anomalous set with probability $\alpha = 0.15$. The stationary share $\pi_s$ is the score, and facts rank first. The stay term lets the source, whose trouble nothing downstream explains, collect the most mass.
+Consider two services A and B, where A calls B. If B becomes slow, A may also slow down because it waits for B. If B's problem fully explains A's symptoms, A drops in the ranking; if A also shows abnormal use of its own resources, it remains a strong candidate. The ranker follows MonitorRank \cite{kim2013monitorrank}, a personalised-PageRank walk that ranks services by how likely they are to be the source. A walker on the directed graph steps to a callee $v$ with weight $w(u \to v)\, a(v)$, back to a caller with weight $\rho_{\mathrm b}\, a(u)$, and stays with weight $\max(0, a(u) - \max_c a(c), o(u))$, restarting on the anomalous set with probability $\alpha = 0.15$. The stationary share $\pi_s$ is the score, and services with a fact rank first. The stay option lets the walker remain at a service rather than always moving along its connections, so the source, whose trouble nothing downstream explains, collects the most time.
 
 \subsection{The cascade model}
 \label{sec:cascade}
@@ -234,15 +235,6 @@ A generator adds to the sample by writing runs in exactly the recorded format. I
 \subsection{Live runs and fault-free workload recordings}
 \label{sec:livedesign}
 We added two kinds of recording to test the corrected engine. \emph{Live campaigns:} both benches ran in Docker on one machine, the mapper reached them over SSH exactly as it reaches a remote host, and the Fault Lab replayed one plan (seed 11, 21 faults of four classes) four times (Section~\ref{sec:live}). The observer recorded what the mapper's API showed, with every service's metrics. \emph{Workload recordings}: the same setup with \emph{no fault at all} while the amount of work changed, either with the organic generator started and stopped or with a closed-loop generator holding $2, 8, 2, 0, 20, 2$ concurrent visitors for several minutes each. Every alarm in these recordings is false by construction, so the measure is the share of time in alarm (Table~\ref{tab:measures}). The engine knows neither the plan nor the phases.
-
-\subsection{Questions the evaluation answers}
-\begin{enumerate}[label=Q\arabic*.]
-\item Does the hybrid name the true cause more often than the rule layer, and how does it compare with ranking by anomaly alone and with the ML engine?
-\item Which model of normal separates faulted from healthy services best, and which one does not mistake a change of workload for a fault?
-\item How much does each mechanism contribute (ablation), and does graph-aware ranking help when victims are louder than the cause (amplification)?
-\item Do learned propagation probabilities predict cascades better than fixed ones, and are they calibrated?
-\item Do learned directions remain correct when names carry no information, and do change-point alarms reduce detection delay?
-\end{enumerate}
 
 \subsection{Two measurement bugs}
 \label{sec:bug}

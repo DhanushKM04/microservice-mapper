@@ -3,42 +3,43 @@
 \label{ch:system}
 
 \section{Problem Formulation}
-A system is a set $S$ of $N$ services with a directed call graph. An edge $u \to v$ means that $u$ calls $v$, so a failure travels \emph{against} the arrow, from $v$ to the callers that wait on it. Every $\Delta = 5$\,s the collector produces, for each service $s$, a reading
+A microservice application can be represented as a set $S$ of $N$ services connected by a directed call graph. An edge $u \to v$ indicates that $u$ calls $v$. When a service fails, the impact travels in the reverse direction of the call, \emph{against} the arrow: the callers that depend on the failed service may experience delays, errors or timeouts. At every collection interval of $\Delta = 5$\,s, the system records for each service $s$ a reading
 \[
-x_s(t) \in (\mathbb{R} \cup \{\varnothing\})^{8},
+x_s(t) \in (\mathbb{R} \cup \{\varnothing\})^{8}
 \]
-that hold CPU, memory, CPU throttling, network in and out, request rate, error share and 95th-percentile latency. A metric that was not reported is marked $\varnothing$ and is never set to zero, because a stopped container has to look different from an idle one. Each reading comes with a container state (running, paused, restarting, exited, detached).
+of CPU utilisation, memory usage, CPU throttling, incoming and outgoing network traffic, request rate, error share and 95th-percentile latency, together with the container state (running, paused, restarting, exited or detached). A metric that has not been reported is marked $\varnothing$ as missing and is never assigned zero, because a genuine zero and an unavailable measurement are different conditions, and a stopped container must not be mistaken for an idle but healthy service.
 
-At time $t$ the pipeline must decide four things, using only readings up to $t$:
+Using only the observations available up to the current time $t$, the system must answer four questions:
 \begin{enumerate}[label=(\roman*)]
-\item whether an incident is in progress;
-\item which service is its root cause $r$;
-\item which currently healthy services will be affected before the incident ends;
-\item what kind of fault it is.
+\item Is an incident currently occurring?
+\item Which service $r$ is its most likely origin?
+\item Which currently healthy services are likely to be affected before the incident ends?
+\item What type of fault is responsible?
 \end{enumerate}
-The pipeline must achieve this without labelled failures, without modifying any application, and fast enough for the decision window to finish well inside the 5\,s collection period.
+These decisions must be made without labelled failure data or modifications to the monitored applications, and the processing must finish comfortably within the 5\,s collection interval.
 
 \section{Proposed Solution}
-The system is built from two cooperating agents. The \textbf{collector agent} watches the containers from outside the application. The \textbf{diagnosis assistant} takes what the collector sees and produces a likely cause, a forecast of which services fail next, a fault type, a runbook and an explanation that the operator can verify. The evidence-weighted dependency graph connects them. Figure~\ref{fig:arch} gives the overall view and Figure~\ref{fig:poll} follows one 5-second cycle.
-
-The solution has seven steps, each described in Chapter~\ref{ch:method}.
+The platform uses two cooperating agents connected through an evidence-weighted dependency graph. The \textbf{collector agent} gathers information from the monitored Docker host, and the \textbf{diagnosis assistant} analyses it to produce a likely cause, a forecast of which services fail next, a fault type, a runbook and an explanation that an operator can inspect. Figure~\ref{fig:arch} presents the complete architecture and Figure~\ref{fig:poll} the operations of a single 5-second cycle. The solution has seven stages, each described in Chapter~\ref{ch:method}.
 \begin{enumerate}
-\item Observe. Read container state, statistics and socket tables over SSH. Install nothing on the host.
-\item Build the graph. Merge declared dependencies (from the Compose file) with observed ones; orient each observed socket by the listening port; assign a confidence and a dependency share to each edge.
-\item Learn directions. Where the heuristic cannot determine who calls whom, vote over dynamic and structural signals.
-\item Detect. Judge each service against what the current load predicts for it, using its own recent past, with a robust rule layer beside the model. Treat container facts as evidence.
-\item Rank. Split each service's deviation into what its callees explain and what they do not; run a personalised random walk over the call graph; present facts first.
-\item Predict. Spread risk over the graph by using noisy-OR \cite{pearl1988} with edge probabilities learned from the system's own incidents; warn early about gradual faults.
-\item Diagnose and explain. Classify the fault type, attach a short runbook, and show the evidence behind every number.
+\item Observation. The collector retrieves container states, resource statistics and socket tables through SSH, so no software is installed on the monitored host.
+\item Graph construction. Dependencies declared in the Docker Compose file are combined with dependencies observed from active connections. The listening port decides the direction of an observed connection, and each edge receives an evidence confidence and a dependency share.
+\item Learning call directions. Where the heuristic cannot establish which service initiates a connection, dynamic and structural signals are combined to infer the most likely direction.
+\item Anomaly detection. Each service is judged against a baseline from its own recent behaviour and the current workload. A robust rule-based detector runs beside the learned model, and container-state facts count as evidence.
+\item Root-cause ranking. A service's own deviation is separated from the part its callees explain, a personalised random walk over the call graph identifies the likely origin, and direct container-state facts are ranked first.
+\item Cascade prediction. Risk spreads over the graph by a noisy-OR model \cite{pearl1988} whose edge probabilities are learned from the system's own incidents, warning about the services that may be affected next and about gradual faults.
+\item Diagnosis and explanation. The system classifies the likely fault type, attaches a runbook and presents the evidence behind every result.
 \end{enumerate}
 
-\figdiagram[System architecture]{d_architecture.pdf}{System architecture. The server reaches the target host over SSH and reads Docker and the container socket tables; nothing is installed on the host. The three detection engines share the same readings and graph; the dashboard receives updates over a WebSocket.}{fig:arch}
+\figdiagram[System architecture]{d_architecture.pdf}{System architecture. The server connects to the target host through SSH and reads Docker information and the container socket tables; no software is installed on the monitored host. The three detection engines use the same readings and dependency graph, and the dashboard receives updates through a WebSocket.}{fig:arch}
 
-\figdiagram{d_poll_cycle.pdf}{One 5-second cycle: observation, graph update, the three engines in parallel, ranking and the push to the dashboard.}{fig:poll}
+\figdiagram{d_poll_cycle.pdf}{One 5-second cycle: the system collects observations, updates the dependency graph, runs the three detection engines in parallel, ranks the findings and pushes the updates to the dashboard.}{fig:poll}
 
 \section{Requirements}
+The requirements define the functionality the system must provide and the qualities it needs for reliable, safe and reproducible operation.
 
 \subsection{Functional requirements}
+Table~\ref{tab:fr} lists the functional requirements and the components that meet them.
+
 \begin{table}[!htbp]
 \centering
 \caption{Functional requirements and where they are met.}
@@ -49,23 +50,25 @@ The solution has seven steps, each described in Chapter~\ref{ch:method}.
 \toprule
 \textbf{ID} & \textbf{Requirement} & \textbf{Component}\\
 \midrule
-FR1 & Connect to a Docker host over SSH with a key pair and discover its containers and Compose dependencies & Connection manager, discovery engine\\
-FR2 & Collect CPU, memory, throttling, network, restarts and request statistics every 5 s & Metric collector, MetricStore\\
-FR3 & Recover observed dependencies and their direction from container socket tables & Collector, GraphStore, EdgeWeights\\
-FR4 & Show the live topology in 2D and in 3D, with health, link activity and layouts to choose from & Dashboard (graph canvas, 3D scene)\\
-FR5 & Detect abnormal behaviour per service against its own baseline & Rules, ML and Hybrid engines\\
-FR6 & Raise an incident and rank the root cause with an evidence breakdown & RCAEngine, IncidentManager\\
-FR7 & Predict which healthy services are likely next and give an early warning for gradual faults & CascadeEngine, ML engine\\
-FR8 & Classify the fault type and give a runbook & Diagnosis layer, remediation guide\\
-FR9 & Let the operator switch the engine and compare all three on the same readings & Engine switch, Detection engines page\\
-FR10 & Generate load and run experiments against a target & TrafficController, traffic-gen\\
-FR11 & Record runs and score the engines against a private fault ledger & Evaluation harness (\texttt{run/cli})\\
-FR12 & Report host and mapper problems separately & \texttt{check-host}, \texttt{mapper-edges}\\
+FR1 & Connect to a Docker host through SSH with a key pair, and discover its containers and Compose dependencies & Connection manager, discovery engine\\
+FR2 & Collect CPU, memory, throttling, network, restart and request statistics every 5 s & Metric collector, MetricStore\\
+FR3 & Recover observed dependencies and their directions from container socket tables & Collector, GraphStore, EdgeWeights\\
+FR4 & Display the live topology in 2D and 3D, with service health, link activity and selectable layouts & Dashboard (graph canvas, 3D scene)\\
+FR5 & Identify abnormal behaviour of each service relative to its own baseline & Rules, ML and Hybrid engines\\
+FR6 & Raise an incident and rank the likely root cause with a breakdown of the evidence & RCAEngine, IncidentManager\\
+FR7 & Estimate which healthy services are likely to be affected next and warn early of gradual faults & CascadeEngine, ML engine\\
+FR8 & Classify the fault type and provide a matching runbook & Diagnosis layer, remediation guide\\
+FR9 & Let the operator switch engines and compare their outputs on the same readings & Engine switch, Detection engines page\\
+FR10 & Generate workload and run experiments against a target application & TrafficController, traffic-gen\\
+FR11 & Record runs and evaluate the engines against a private fault ledger & Evaluation harness (\texttt{run/cli})\\
+FR12 & Report host problems separately from mapper problems & \texttt{check-host}, \texttt{mapper-edges}\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsection{Non-functional requirements}
+The non-functional requirements (Table~\ref{tab:nfr}) describe how the system must behave beyond its core functions, emphasising low intrusion, transparency, performance, safe connection, reproducibility and portability.
+
 \begin{table}[!htbp]
 \centering
 \caption{Non-functional requirements.}
@@ -76,37 +79,37 @@ FR12 & Report host and mapper problems separately & \texttt{check-host}, \texttt
 \toprule
 \textbf{Quality} & \textbf{Requirement}\\
 \midrule
-Non-intrusive & No code, agent or sidecar is added to the monitored application; the host needs only Docker and SSH access\\
-Unsupervised & No labelled failures and no training phase beyond the first minutes of normal readings\\
-Auditable & Every score shown to the operator can be traced to a measurement and a stated rule\\
-Fast & A decision window finishes in a small fraction of the 5-second collection period on one CPU core\\
-Honest & Container state is shown as a fact, missing metrics as missing, and measured limits are stated rather than hidden\\
-Safe to connect & Remote commands come from a fixed catalogue whose arguments are sanitised; keys stay outside the repository\\
-Reproducible & Every reported number is regenerated by a script in the repository\\
+Non-intrusive & The monitored application needs no additional code, agents or sidecars; the host needs only Docker and SSH access\\
+Unsupervised & No labelled failures and no training phase beyond the first minutes of normal observations\\
+Auditable & Every score shown to the operator can be traced to a measurement and an explicitly stated rule\\
+Fast & Each decision window finishes in a small fraction of the 5-second collection interval on one CPU core\\
+Honest & Container states are shown as facts, unavailable metrics stay missing, and measured limitations are reported rather than concealed\\
+Safe to connect & Remote commands come from a fixed catalogue with sanitised arguments; SSH keys stay outside the repository\\
+Reproducible & Every reported number can be regenerated by a script in the repository\\
 Portable & Runs on macOS, Linux and Windows with Node.js; a Python sidecar is optional\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section{System Architecture}
-The architecture has five layers (Figure~\ref{fig:arch}).
+The architecture has five layers (Figure~\ref{fig:arch}), each with its own responsibility.
 
-\textbf{Dashboard.} A React~19 application built with Vite. It never polls: the server pushes graph and incident updates over a WebSocket, and REST calls fetch history and configuration. The views are described in Section~\ref{sec:prototype}.
+\textbf{Dashboard.} The user interface is built with React~19 and Vite. It does not poll the server: graph and incident changes are pushed through a WebSocket, and REST requests retrieve history and configuration. Section~\ref{sec:prototype} describes the views.
 
-\textbf{Server.} A Node.js process (Express~5, TypeScript) that owns all state and is the only component that writes to disk. The \texttt{GraphStore} holds nodes, edges and targets, the \texttt{MetricStore} a ring buffer of readings per service, and the \texttt{TraceStore} the connection events. The \texttt{IncidentManager} drives the engines and turns their verdicts into incidents.
+\textbf{Server.} A Node.js process written with Express~5 and TypeScript manages all state and is the only component that writes to disk. The \texttt{GraphStore} holds nodes, edges and targets, the \texttt{MetricStore} keeps readings in per-service ring buffers, and the \texttt{TraceStore} keeps connection events. The \texttt{IncidentManager} drives the detection engines and turns their results into incidents.
 
-\textbf{Connection and collection.} A connection manager keeps one SSH session per target and runs commands from a fixed catalogue (\code{docker ps}, \code{inspect}, \code{stats}, \code{logs}, and reads of \code{/proc/<pid>/net/tcp}). Reading the socket table from the host through the container's process ID works for every image, including those with no shell. An optional standalone collector can run on the host and push to the same ingest endpoint.
+\textbf{Connection and collection.} A connection manager keeps one SSH session per target and runs commands from a fixed catalogue (\code{docker ps}, \code{inspect}, \code{stats}, \code{logs} and reads of \code{/proc/<pid>/net/tcp}). Reading the socket table from the host through the container's process ID works for every image, including images without a shell. An optional standalone collector can run on the host and send to the same ingest endpoint.
 
-\textbf{Target workloads.} Unmodified Docker Compose applications.
+\textbf{Target workloads.} Unmodified Docker Compose applications, observed from outside.
 
-\textbf{Test tools.} A traffic generator with per-application workflows and profiles, and a fault injector that works on containers (kill, pause, resource limits, network detach) and writes its ledger to a file the detector never reads.
+\textbf{Test tools.} A traffic generator with per-application workflows and workload profiles, and a fault injector that kills or pauses containers, applies resource limits or detaches the network. The injector writes its ledger to a file the detection system never reads, keeping the ground truth apart from the engines' inputs.
 
-The server listens on port 3001 (HTTP and WebSocket), the dashboard on 5173 and the traffic generator on 4400. The server reaches each host over SSH on port 22, and the traffic generator reaches the application's front end, typically on port 8080.
+The server listens on port 3001 for HTTP and WebSocket traffic, the dashboard on 5173 and the traffic generator on 4400. SSH to the monitored hosts uses port 22, and the traffic generator reaches the application's front end, typically on port 8080.
 
 \section{Agent Design}
 
 \subsection{The two agents}
-Table~\ref{tab:peas} describes the two agents with the PEAS scheme (performance measure, environ- ment, actuators, sensors).
+The platform can be understood as two cooperating agents: the collector agent gathers evidence from the host, and the diagnosis assistant interprets it and produces findings. Table~\ref{tab:peas} describes both with the PEAS framework (performance measure, environment, actuators, sensors). The collector must limit the work it does on the target and keep measured values, missing values and container-state conditions distinct. The diagnosis assistant combines detection, ranking, prediction and fault classification on the resulting readings and graph.
 
 \begin{table}[!htbp]
 \centering
@@ -118,16 +121,16 @@ Table~\ref{tab:peas} describes the two agents with the PEAS scheme (performance 
 \toprule
  & \textbf{Collector agent} & \textbf{Diagnosis assistant}\\
 \midrule
-Performance & Complete, timely and truthful readings; correct edges and directions & Caught-and-named rate; alarm time; calibration of predictions\\
-Environment & A Docker host reached over SSH, running an unknown microservice stack & The evidence-weighted graph and the readings it holds\\
-Actuators & SSH commands from a fixed catalogue & Incidents, rankings, predictions, runbooks, explanations in the dashboard\\
-Sensors & Docker state and statistics, socket tables, logs, interface counters & Readings, container facts, graph, learned directions\\
+Performance & Complete, timely and accurate readings, with correct edges and directions & Rate of incidents correctly detected and named, alarm time, calibration of predictions\\
+Environment & A Docker host reached through SSH, running an unknown microservice stack & The evidence-weighted dependency graph and the readings it holds\\
+Actuators & SSH commands from a fixed catalogue & Incidents, root-cause rankings, predictions, runbooks and explanations in the dashboard\\
+Sensors & Docker state and statistics, socket tables, logs and interface counters & Measurements, container-state facts, the dependency graph and learned directions\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsection{Decision logic of the diagnosis assistant}
-The assistant runs one decision window per cycle (alarm rule in Figure~\ref{fig:detect}, ranking in Figure~\ref{fig:rca}). An incident opens as \texttt{DEGRADED}, or as \texttt{INCIDENT} when a service is critical. It updates while the alarm holds and resolves when the alarm clears.
+The assistant runs one decision window per collection cycle (alarm rule in Figure~\ref{fig:detect}, ranking in Figure~\ref{fig:rca}). It evaluates the current evidence, decides whether an incident should be raised and ranks the services that may be responsible. An incident opens as \texttt{DEGRADED}, or as \texttt{INCIDENT} when a service is critical; it is updated while its alarm remains active and resolves when the alarm clears. The ranking separates the deviation that originates within a service from the part its callees explain, combines the result with a random walk over the graph and puts direct container-state facts first, so an operator can tell a concrete failure from a statistical anomaly.
 
 \begin{figure}[!htbp]
 \centering
@@ -142,34 +145,32 @@ The assistant runs one decision window per cycle (alarm rule in Figure~\ref{fig:
 \end{figure}
 
 \subsection{Three engines on the same readings}
-The dashboard has a switch with three positions: Rules, Hybrid, and ML. Only the active engine decides the incident, but all three are computed on every cycle from the same readings and graph. This makes two things possible: switching engines does not start the learned detector from scratch, and the Detection engines page can show what each engine detected, computed, and predicted at the same moment.
+The dashboard offers three engines: Rules, Hybrid and ML. The operator selects which one decides the incident, but all three are computed on every cycle from the same readings and graph. Switching engines therefore does not restart the learned detector, and the Detection engines page can show what each engine detected, calculated and predicted at the same moment.
 
 \section{Functional Components}
-The server code is split by responsibility. The connection manager and metric collector (\texttt{server/telemetry-platform}) hold the SSH sessions, the command catalogue and the socket reads. The discovery engine builds the topology from Compose and the running containers, and the \texttt{GraphStore} with \texttt{EdgeWeights} (\texttt{server/graph}) merges declared and observed edges and weights them. Ring buffers of readings and connection events live in the \texttt{MetricStore} and \texttt{TraceStore}. The detection algorithms, the ML engine (load-aware model, random walk, forecast, learned cascade, fusion) and the \texttt{RCAEngine} with the \texttt{IncidentManager} sit under \texttt{server/algorithms}, the risk and cascade engines under \texttt{server/graph}, and the traffic controller under \texttt{server/traffic}. The dashboard is in \texttt{client/src} and the evaluation harness in \texttt{run/cli} and \texttt{v2}.
-
+The platform is divided into components with separate responsibilities, so the output of each stage can be examined and its contribution measured. The connection manager and metric collector (\texttt{server/telemetry-platform}) hold the SSH sessions, the command catalogue and the socket reads. The discovery engine builds the topology from Compose and the running containers, and the \texttt{GraphStore} with \texttt{EdgeWeights} (\texttt{server/graph}) merges declared and observed edges and weights them. Ring buffers of readings and connection events live in the \texttt{MetricStore} and \texttt{TraceStore}. The detection algorithms, the ML engine (load-aware model, random walk, forecast, learned cascade, fusion) and the \texttt{RCAEngine} with the \texttt{IncidentManager} sit under \texttt{server/algorithms}, the risk and cascade engines under \texttt{server/graph}, and the traffic controller under \texttt{server/traffic}. The dashboard is in \texttt{client/src} and the evaluation harness in \texttt{run/cli} and \texttt{v2}.
 
 \section{Design Principles and Decisions}
 \label{sec:principles}
-Most of the code follows from a short list of rules. When a piece of code looks stranger than it needs to be — for example, a field left empty where zero would be simpler, a score split into named parts, or a loop that waits for itself — one of these rules is usually the reason.
-
+The implementation follows a set of principles for how information is collected, represented, analysed and presented. They explain several choices that might otherwise look odd, such as preserving missing values, breaking scores into named factors, and making the collector wait for one sweep to finish before starting the next.
 \begin{itemize}
-\item \emph{Nothing is installed on the target.} One SSH connection and a fixed set of Docker and \texttt{/proc} reads, so a system can be monitored without changing it; the cost is no per-request data by default.
-\item \emph{Observed beats declared.} A \texttt{depends\_on} line is a claim and an open socket is a fact; each edge carries a confidence from its evidence (Table~\ref{tab:conf}).
-\item \emph{Unmeasured is missing, never zero.} ``Idle'' and ``not measured'' call for opposite decisions, so a missing value is shown as a dash.
-\item \emph{Every number can be checked by hand.} Every score is arithmetic over named inputs, and its parts are shown beside it.
-\item \emph{An arrow means ``calls''.} A failure at $B$ hits its caller $A$ and moves against the arrow; reversing it flips everything downstream.
-\item \emph{Compare like with like, and be light on the target.} Every model trains on one service's own history, and each collection loop waits for itself, reading each container once per sweep.
+\item \emph{Nothing is installed on the target.} The tool monitors through SSH with a fixed set of Docker and \texttt{/proc} reads, so it can observe a system the operator may not control; the trade-off is that per-request data is unavailable by default.
+\item \emph{Observed beats declared.} A \texttt{depends\_on} entry expresses a declared relationship, whereas an open socket is evidence of actual communication. The graph keeps both and assigns confidence according to the evidence (Table~\ref{tab:conf}).
+\item \emph{Unmeasured is missing, never zero.} Zero means a measurement was taken and the result was zero; replacing missing data with zero would confuse idle behaviour with unavailable information, so the dashboard shows a dash.
+\item \emph{Every number can be checked by hand.} Scores are calculated from named inputs, and their contributions are shown beside the result.
+\item \emph{An arrow means ``calls''.} Every directed edge is a call; a failure affects the callers of the failed service, so reversing an edge would change the meaning of everything downstream.
+\item \emph{Compare like with like, and be light on the target.} Each model learns from the history of its own service, each collection loop waits until its sweep is complete, every container is read once per sweep, and discovery repeats every 180\,s.
 \end{itemize}
 
 \section{Scope and Constraints}
-\textbf{In scope.} Docker-based services on Linux hosts reachable over SSH; container-level metrics, socket tables and logs; unsupervised detection; ranking; cascade prediction; fault typing; a dashboard; a reproducible evaluation.
+\textbf{In scope.} Docker-based microservice applications on Linux hosts reachable through SSH: container-level measurements, socket tables and logs; anomaly detection without labelled training data; root-cause ranking; cascade prediction; fault classification; a dashboard; and a reproducible evaluation, all without modifying the monitored application.
 
-\textbf{Out of scope.} Distributed tracing (the ``Traces'' page shows sampled TCP connection snapshots, not requests); application payloads; Kubernetes clusters (not tested); a language-model agent (discussed as future work); training on labelled data.
+\textbf{Out of scope.} Distributed tracing with request identifiers or spans (the ``Traces'' page shows sampled TCP connection snapshots, not requests); replacing a full application performance monitoring suite; Kubernetes clusters, which were not tested; a language-model agent, left as future work; and training on labelled failure data.
 
 \textbf{Constraints that shape the design.}
 \begin{itemize}
-\item \emph{Coarse signals.} Observing from outside yields eight metrics per service every 5\,s. A brownout on an almost idle service moves none of them enough to alarm, and Chapter~\ref{ch:results} reports it as an open problem.
-\item \emph{Two views of each socket.} Both ends see every connection, so direction must be recovered; otherwise every dependency looks like a cycle.
-\item \emph{Slow answers from loaded hosts.} Command timeouts are sized for a host under heavy load. A host that cannot answer `\texttt{docker ps}` at all shows nothing, and Section~\ref{sec:hostfindings} gives a measured example.
-\item \emph{One write.} The collection path only reads. The mapper makes one write to a host, which restarts a container that exited with a non-zero code, limited to a few attempts per container and switched off with \texttt{MAPPER\_AUTO\_RESTART=off}. Load generators are never restarted by this.
+\item \emph{Coarse signals.} External observation gives eight metrics per service every 5\,s. A brownout on an almost idle service may not move them enough to trigger an alarm, and Chapter~\ref{ch:results} reports this as an open problem.
+\item \emph{Two views of each socket.} Both endpoints see a TCP connection, so its direction must be inferred; otherwise every dependency appears as a cycle or a duplicated link.
+\item \emph{Slow responses from loaded hosts.} Command timeouts allow for hosts under heavy load. A host that cannot answer \texttt{docker ps} at all shows nothing, and Section~\ref{sec:hostfindings} gives a measured example.
+\item \emph{One write.} Collection is read-only. The only write the mapper makes is to restart a container that exited with a non-zero code, limited to a few attempts per container, never applied to load generators, and disabled with \texttt{MAPPER\_AUTO\_RESTART=off}.
 \end{itemize}

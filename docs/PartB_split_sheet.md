@@ -1,14 +1,14 @@
 # Part B split sheet (4 parts)
 
-About 19137 words of prose in total; each part holds roughly 4784. Tables, figures, equations and code listings come with the section they belong to.
+About 20976 words of prose in total; each part holds roughly 5244. Tables, figures, equations and code listings come with the section they belong to.
 
-## Split 1: about 4790 words
+## Split 1: about 6593 words
 
 From **1. Introduction** to **4.6.2 Learned call directions**.
 
 Contains: 1. Introduction; 1.1 Background; 1.2 Problem Statement; 1.3 Motivation and Need for the Project; 1.4 Objectives; 1.5 Scope of the Project; 1.6 Significance and Expected Contribution; 1.7 Organization of the Report; 2. Literature Review; 2.1 Introduction; 2.2 Review of Existing Work; 2.3 Comparative Analysis; 2.4 Research and Design Gap; 2.5 Summary; 3. Proposed System and Scope; 3.1 Problem Formulation; 3.2 Proposed Solution; 3.3 Requirements; 3.4 System Architecture; 3.5 Agent Design; 3.6 Functional Components; 3.7 Design Principles and Decisions; 3.8 Scope and Constraints; 4. Methodology; 4.1 Objective of the Study; 4.2 Method and Approach; 4.3 Measurement and Evaluation Parameters; 4.4 Tools, Equipment and Resources; 4.5 Experimental and Implementation Procedure; 4.6 The Models
 
-## Split 2: about 5313 words
+## Split 2: about 5535 words
 
 From **4.6.3 A load-aware model of normal** to **5.7.6 The 3D spatial view**. This part continues 4. Methodology (4.6 The Models). 
 
@@ -20,7 +20,7 @@ From **5.8 Security Considerations** to **6.1.11 Early warning and fault diagnos
 
 Contains: 5.8 Security Considerations; 5.9 Testing and Validation; 5.10 The Two Custom Benchmark Hosts: ShopFlow and LedgerLine; 6. Results, Analysis and Discussion; 6.1 Results
 
-## Split 4: about 4101 words
+## Split 4: about 3915 words
 
 From **6.1.12 Cost** to **Appendix B: Fault Classes**. This part continues 6. Results, Analysis and Discussion (6.1 Results). 
 

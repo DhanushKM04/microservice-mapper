@@ -161,18 +161,15 @@ def misc(t):
     return t
 
 def eqs(t, chap):
-    """number equations; mark with a sentinel to be moved to the right margin"""
+    """number equations and aligns in document order (as LaTeX does); mark with a sentinel to be moved to the right margin"""
     n = [0]
     def one(m):
         n[0] += 1
-        body = re.sub(r'\\label\{[^}]*\}', '', m.group(1)).strip()
+        body = re.sub(r'\\label\{[^}]*\}|\\nonumber', '', m.group(2)).strip()
+        if m.group(1) == 'align':
+            return '\\[\\begin{aligned}' + body + '\\end{aligned} \\qquad \\text{@@EQ%s.%d@@}\\]' % (chap, n[0])
         return '\\[' + body + ' \\qquad \\text{@@EQ%s.%d@@}\\]' % (chap, n[0])
-    t = re.sub(r'\\begin\{equation\}(.*?)\\end\{equation\}', one, t, flags=re.S)
-    def al(m):
-        n[0] += 1
-        body = re.sub(r'\\label\{[^}]*\}|\\nonumber', '', m.group(1)).strip()
-        return '\\[\\begin{aligned}' + body + '\\end{aligned} \\qquad \\text{@@EQ%s.%d@@}\\]' % (chap, n[0])
-    return re.sub(r'\\begin\{align\}(.*?)\\end\{align\}', al, t, flags=re.S), n[0]
+    return re.sub(r'\\begin\{(equation|align)\}(.*?)\\end\{\1\}', one, t, flags=re.S), n[0]
 
 def convert(path, chap):
     t = open(path).read()
