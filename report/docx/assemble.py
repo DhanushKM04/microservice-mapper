@@ -77,6 +77,7 @@ cert_parts = [(f'This is to certify that the Project Phase – II ({COURSE_CODE}
                'The project has been approved as it satisfies the academic requirements in respect of project work prescribed for the Bachelor of Engineering degree.', False)]
 pc = par(59)
 settext(pc, cert_parts[0][0])
+pc.paragraph_format.line_spacing = 1.35   # keeps the whole certificate, signatures included, on one page
 base = pc.runs[0]._r
 for text, bold in cert_parts[1:]:
     r = copy.deepcopy(base); pc._p.append(r)
@@ -86,6 +87,15 @@ def signature(i, lines):
     p = par(i); p.runs[0].text = '\n'.join(lines)
     for r in p.runs[1:]: r._r.getparent().remove(r._r)
     p.runs[0].bold = True
+# the two drawn signature lines sit at fixed offsets and fall outside a narrower text area; use tab leaders instead
+sl = par(62)
+for r_ in list(sl._p.findall(qn('w:r'))): sl._p.remove(r_)
+sl.paragraph_format.left_indent = 0; sl.paragraph_format.first_line_indent = 0
+for pos_, lead_ in ((Cm(10.0), 'none'),):
+    tabs_ = sl._p.get_or_add_pPr().find(qn('w:tabs'))
+    if tabs_ is None: tabs_ = OxmlElement('w:tabs'); sl._p.get_or_add_pPr().append(tabs_)
+    t_ = OxmlElement('w:tab'); t_.set(qn('w:val'), 'left'); t_.set(qn('w:leader'), lead_); t_.set(qn('w:pos'), str(int(pos_ / 635))); tabs_.append(t_)
+r_ = sl.add_run('_' * 24 + '\t' + '_' * 24); r_.font.size = Pt(12); r_.bold = True
 signature(64, [GUIDE, 'Project Guide'])
 signature(66, [HOD, 'Head of Dept. AI & ML'])
 signature(71, [PRIN, 'Principal'])
@@ -521,6 +531,23 @@ def grid_panels():
             if not tc.findall(W('p')): tc.append(OxmlElement('w:p'))
         kids = list(T.element.body.iterchildren()); i = kids.index(tbl) + 1
 grid_panels()
+
+# abbreviations page: heading styled like the other list headings, entries tight enough for one page
+def abbreviations_page():
+    kids = list(T.element.body.iterchildren())
+    h = next(k for k in kids if k.tag == W('p') and Paragraph(k, T).text.strip() == 'Abbreviations / Notations')
+    model = next(k for k in kids if k.tag == W('p') and Paragraph(k, T).text.strip() == 'LIST OF TABLES')
+    newh = copy.deepcopy(model); h.addprevious(newh); h.getparent().remove(h)
+    hp = Paragraph(newh, T); hp.runs[0].text = 'ABBREVIATIONS AND NOTATIONS'
+    for r in hp.runs[1:]: r._r.getparent().remove(r._r)
+    hp.paragraph_format.page_break_before = True
+    for k in newh.itersiblings():
+        if k.tag != W('p'): break
+        p_ = Paragraph(k, T)
+        if p_.text.strip() == 'CHAPTER 1' or 'sectPr' in k.xml: break
+        if not p_.text.strip(): continue
+        pf_ = p_.paragraph_format; pf_.line_spacing = 1.15; pf_.space_before = Pt(0); pf_.space_after = Pt(3)
+abbreviations_page()
 
 # reference list: single-spaced entries with a small gap, as is usual for a bibliography
 def tight_refs():
