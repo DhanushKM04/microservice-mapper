@@ -37,4 +37,5 @@ for ln in t.split('\n'):
 t = '\n'.join(out)
 open(f'{B}/partb.tex', 'w').write('\\documentclass{report}\\begin{document}\n' + t + '\n\\end{document}')
 subprocess.run(['pandoc', f'{B}/partb.tex', '-f', 'latex+raw_tex', '-t', 'docx', '-o', f'{B}/partb_raw.docx'], check=True)
+import postb; print('format', postb.fix(f'{B}/partb_raw.docx'))
 print('chapters', chap, 'figures', sum(fig.values()), 'tables', sum(tab.values()))

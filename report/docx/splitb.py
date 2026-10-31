@@ -50,6 +50,7 @@ for n, p in enumerate(parts, 1):
     tex = '\\documentclass{report}\\begin{document}\n' + head + '\n'.join('\n'.join(u['lines']) for u in p) + '\n\\end{document}'
     f = f'{B}/split{n}.tex'; open(f, 'w').write(tex)
     subprocess.run(['pandoc', f, '-f', 'latex+raw_tex', '-t', 'docx', '-o', f'{OUT}/PartB_Split{n}_of_4.docx'], check=True)
+    import postb; postb.fix(f'{OUT}/PartB_Split{n}_of_4.docx')
     heads = [u for u in p if u['level'] in (1, 2)]
     sheet.append(f'## Split {n}: about {w} words\n')
     sheet.append(f'From **{first}** to **{last}**.' + (' ' + note if note else '') + '\n')
