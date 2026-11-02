@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { config } from './config.js';
 import { createRouter } from './api/routes.js';
+import { apiGuard, originAllowed, rateLimit, securityHeaders, allowRemote } from './util/security.js';
 import { WebSocketManager } from './api/websocket.js';
 import { GraphStore } from './graph/GraphStore.js';
 import { RiskEngine } from './graph/RiskEngine.js';
@@ -41,6 +42,11 @@ function clearRuntimeState(): void {
  * processes writing the same data files. Checking the port first means
  * nothing is started at all.
  */
+/** Loopback by default: the API can open a terminal and start load, so it is not offered to the network unless asked. */
+function listenHost(): string {
+  return process.env.HOST || (allowRemote() ? '0.0.0.0' : '127.0.0.1');
+}
+
 async function assertPortFree(port: number): Promise<void> {
   await new Promise<void>((resolve) => {
     const probe = createNetServer();
@@ -56,7 +62,7 @@ async function assertPortFree(port: number): Promise<void> {
       resolve();
     });
     probe.once('listening', () => probe.close(() => resolve()));
-    probe.listen(port, '0.0.0.0');
+    probe.listen(port, listenHost());
   });
 }
 
@@ -66,8 +72,17 @@ async function main() {
   await assertPortFree(Number(config.PORT));
 
   const app = express();
-  app.use(cors());
-  app.use(express.json({ limit: "10mb" }));
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
+  // Only the dashboard's own origins may call the API from a browser (an open cors() let any web page the operator
+  // happened to visit drive the server). Tools that send no Origin, such as curl and the collector, are unaffected.
+  app.use(cors({ origin: (origin, cb) => cb(null, originAllowed(origin)) }));
+  // Telemetry pushes can be large; everything else is small JSON.
+  app.use('/api/ingest', express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '256kb' }));
+  app.use('/api', apiGuard);
+  app.use('/api', rateLimit({ windowMs: 60_000, max: 600 }));
+  app.use('/api', rateLimit({ windowMs: 60_000, max: 120, methods: ['POST', 'PUT', 'PATCH', 'DELETE'], only: (r) => r.path !== '/ingest' }));
 
   const server = createServer(app);
   const wsManager = new WebSocketManager(server);
@@ -91,7 +106,7 @@ async function main() {
     console.error(`[MAPPER] Server failed to listen on ${config.PORT}: ${err.message}`);
     process.exit(1);
   });
-  server.listen(Number(config.PORT), '0.0.0.0', () => {
+  server.listen(Number(config.PORT), listenHost(), () => {
     // Auto-detect local network IP for MAPPER_PUBLIC_URL hint
     let localIp = '127.0.0.1';
     try {

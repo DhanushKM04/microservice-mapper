@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolveKeyPath } from '../util/platform.js';
 import { Client as SSHClient } from "ssh2";
+import fs from "node:fs";
+import path from "node:path";
 import type { Connection } from "./Connection.js";
 import type { RemoteCommand, RemoteCommandResult } from "./RemoteCommand.js";
 import type { SSHConnectionConfig } from "../models/telemetry/target.js";
@@ -56,8 +58,38 @@ export class SSHConnection implements Connection {
           privateKey,
           passphrase,
           readyTimeout: this.config.readyTimeoutMs ?? 15_000,
+          hostHash: "sha256",
+          hostVerifier: (fingerprint: string) => this.verifyHostKey(fingerprint),
         });
     });
+  }
+
+  /**
+   * Trust on first use. The first key a host shows is pinned in data/known_hosts.json; later connections must show the
+   * same one. Without this an attacker on the path (a hostile network, a rebound address) could pose as the host and
+   * read the commands and answers. A host that was really rebuilt behind the same address is accepted again once its
+   * entry is deleted from that file; MAPPER_HOSTKEY_CHECK=off turns the check off for lab use.
+   */
+  private verifyHostKey(fingerprint: string): boolean {
+    if (["off", "0", "false"].includes((process.env.MAPPER_HOSTKEY_CHECK ?? "").toLowerCase())) return true;
+    const file = path.join(process.cwd(), "data", "known_hosts.json");
+    const id = `${this.config.host}:${this.config.port ?? 22}`;
+    let known: Record<string, string> = {};
+    try { known = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* no file yet */ }
+    if (Object.prototype.hasOwnProperty.call(known, id)) {
+      if (known[id] === fingerprint) return true;
+      console.error(`[SSH] HOST KEY CHANGED for ${id}: refusing to connect. If the host was rebuilt on purpose, delete "${id}" from ${file}.`);
+      return false;
+    }
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      known[id] = fingerprint;
+      fs.writeFileSync(file, JSON.stringify(known, null, 2), "utf8");
+      console.log(`[SSH] pinned the host key of ${id} (first contact)`);
+    } catch (e) {
+      console.error("[SSH] could not store the host key:", (e as Error).message);
+    }
+    return true;
   }
 
   async execute<T>(cmd: RemoteCommand<T>): Promise<RemoteCommandResult<T>> {

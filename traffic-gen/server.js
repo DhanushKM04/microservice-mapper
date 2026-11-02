@@ -141,12 +141,31 @@ function refreshAllReachability() {
 refreshAllReachability();
 setInterval(refreshAllReachability, 30000);
 
+// The control API starts load against any address it is given, so it answers this machine only, and a browser page
+// from another site (which can still send simple cross-site requests) is refused by its Origin.
+const isLoopback = (addr) => { const a = String(addr || '').replace(/^::ffff:/i, ''); return a === '::1' || a.startsWith('127.'); };
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+const extraOrigins = (process.env.TRAFFIC_GEN_ALLOWED_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean);
+const originOk = (origin) => !origin || LOCAL_ORIGIN.test(origin) || extraOrigins.includes(origin);
+
 const app = express();
-app.use(express.json());
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (process.env.TRAFFIC_GEN_ALLOW_REMOTE !== '1' && !isLoopback(req.socket.remoteAddress)) return res.status(403).json({ error: 'Forbidden' });
+  if (!originOk(req.headers.origin)) return res.status(403).json({ error: 'Forbidden origin' });
+  next();
+});
+app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({
+  server, path: '/ws', maxPayload: 64 * 1024,
+  verifyClient: (info, done) => done((process.env.TRAFFIC_GEN_ALLOW_REMOTE === '1' || isLoopback(info.req.socket.remoteAddress)) && originOk(info.origin), 403, 'Forbidden'),
+});
 
 const engines = new Map();
 
@@ -434,6 +453,7 @@ app.get('/api/stats', (req, res) => {
 });
 
 const PORT = process.env.PORT || 4400;
-server.listen(PORT, () => {
-  console.log(`traffic-gen control server listening on :${PORT}`);
+const HOST = process.env.TRAFFIC_GEN_HOST || (process.env.TRAFFIC_GEN_ALLOW_REMOTE === '1' ? '0.0.0.0' : '127.0.0.1');
+server.listen(PORT, HOST, () => {
+  console.log(`traffic-gen control server listening on ${HOST}:${PORT}`);
 });

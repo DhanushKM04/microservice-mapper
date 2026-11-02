@@ -4,6 +4,7 @@ import { spawn, ChildProcess } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { isSafeHost, isSafeKeyPath, isSafeTargetId, isSafeUser, refusal } from '../util/security.js';
 
 const SENTINEL = '___CMD_DONE___';
 
@@ -18,7 +19,17 @@ export class WebSocketManager {
   private sessions: Map<WebSocket, ChildProcess> = new Map();
 
   constructor(server: HttpServer) {
-    this.wss = new WebSocketServer({ server });
+    // The handshake is where a web page from another site would try to reach the terminal: browsers do not apply CORS to
+    // WebSockets, so the origin, the client address and the Host header are checked here instead.
+    this.wss = new WebSocketServer({
+      server,
+      maxPayload: 256 * 1024,
+      verifyClient: (info, done) => {
+        const why = refusal(info.req.socket.remoteAddress, info.origin || undefined, info.req.headers.host);
+        if (why) console.warn(`[WS] refused a connection: ${why}`);
+        done(!why, 403, 'Forbidden');
+      },
+    });
     
     this.wss.on('connection', (ws: WebSocket) => {
       console.log('Client connected to WebSocket');
@@ -46,7 +57,12 @@ export class WebSocketManager {
   }
 
   private handleTerminalExec(ws: WebSocket, data: { cmd: string, ip?: string, key?: string, targetId?: string }) {
-    if (!data.cmd) return;
+    if (!data || typeof data.cmd !== 'string' || !data.cmd) return;
+    if (['0', 'off', 'false', 'no'].includes((process.env.MAPPER_TERMINAL ?? '').toLowerCase())) {
+      ws.send(JSON.stringify({ type: 'TERMINAL_LOG', data: '\n[The terminal is switched off on this server (MAPPER_TERMINAL=off).]\n' }));
+      return;
+    }
+    if (data.cmd.length > 4096 || data.cmd.includes('\0')) return;
     try {
       let session = this.sessions.get(ws);
       
@@ -61,6 +77,10 @@ export class WebSocketManager {
         let spawnArgs = ['--login'];
         
         if (data.targetId) {
+          if (!isSafeTargetId(data.targetId)) {
+            ws.send(JSON.stringify({ type: 'TERMINAL_LOG', data: '\n[Refused: invalid project name.]\n' }));
+            return;
+          }
           let sshUser = 'ubuntu';
           let targetIp = data.ip;
           let targetKey = data.key;
@@ -84,9 +104,15 @@ export class WebSocketManager {
           }
 
           if (targetIp && targetKey) {
+            // Host, user and key reach the ssh command line, so a value shaped like an option (-oProxyCommand=...)
+            // must never get there. accept-new trusts a host on first contact and refuses it if its key later changes.
+            if (!isSafeHost(targetIp) || !isSafeUser(sshUser) || !isSafeKeyPath(targetKey)) {
+              ws.send(JSON.stringify({ type: 'TERMINAL_LOG', data: '\n[Refused: the host, user or key path for this project looks wrong.]\n' }));
+              return;
+            }
             spawnCmd = 'ssh';
             const nullArgs = process.platform === 'win32' ? [] : ['-F', '/dev/null'];
-            spawnArgs = ['-tt', ...nullArgs, '-i', resolveKeyPath(targetKey), '-o', 'StrictHostKeyChecking=no', `${sshUser}@${targetIp}`];
+            spawnArgs = ['-tt', ...nullArgs, '-i', resolveKeyPath(targetKey), '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=no', `${sshUser}@${targetIp}`];
           }
         }
 

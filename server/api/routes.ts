@@ -22,6 +22,7 @@ import { RULES_LINE } from '../algorithms/detection/scoring.js';
 import { tailCsvLines, readCsvHeader, fieldAt } from '../util/tailCsv.js';
 import { config } from '../config.js';
 import { Consoles } from '../labs/Consoles.js';
+import { assertSafeOutboundUrl, isLoopback, isSafeHost, isSafeKeyPath, isSafeTargetId, isSafeUser, rateLimit, tokenEquals } from '../util/security.js';
 
 /**
  * Normalises the load knobs that arrive from the UI as strings or nulls.
@@ -399,11 +400,12 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
     const url = req.query.url as string;
     if (!url) return res.json({ status: 'ERROR', message: 'No URL provided' });
     try {
+      await assertSafeOutboundUrl(url);
       const controller = new AbortController();
       // [AGY] Increased timeout from 2000ms to 10000ms. High-latency instances
       // (like open-telemetry) were timing out during UI reachability checks.
       const timeoutId = setTimeout(() => controller.abort(), 10000);
-      const reachRes = await fetch(url, { method: 'HEAD', signal: controller.signal as any }).catch(() => fetch(url, { method: 'GET', signal: controller.signal as any }));
+      const reachRes = await fetch(url, { method: 'HEAD', redirect: 'manual', signal: controller.signal as any }).catch(() => fetch(url, { method: 'GET', redirect: 'manual', signal: controller.signal as any }));
       clearTimeout(timeoutId);
       if (reachRes) {
         res.json({ status: 'REACHABLE' });
@@ -419,16 +421,23 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
     }
   });
 
-  router.post('/ingest', (req, res) => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || authHeader !== `Bearer ${config.INGEST_TOKEN}`) {
-      return res.status(401).json({ error: 'Unauthorized' });
+  // Wrong tokens are throttled hard, so a token cannot be guessed over the network.
+  const ingestFailures = rateLimit({ windowMs: 60_000, max: 20, only: (r) => !tokenEquals((r.headers.authorization ?? '').replace(/^Bearer /, ''), config.INGEST_TOKEN) });
+  router.post('/ingest', ingestFailures, (req, res) => {
+    const authHeader = req.headers.authorization ?? '';
+    // The built-in default token only ever works from this machine, so a network client must have a token of its own.
+    const defaultTokenFromAfar = config.INGEST_TOKEN_IS_DEFAULT && !isLoopback(req.socket.remoteAddress);
+    if (!authHeader.startsWith('Bearer ') || !tokenEquals(authHeader.slice(7), config.INGEST_TOKEN) || defaultTokenFromAfar) {
+      return res.status(401).json({ error: 'Unauthorized', hint: defaultTokenFromAfar ? 'set INGEST_TOKEN on the server and the collector' : undefined });
     }
     
     try {
       const payload = req.body as TelemetryEnvelope;
       if (!payload.targetId || !payload.schemaVersion) {
         return res.status(400).json({ error: 'Invalid TelemetryEnvelope schema' });
+      }
+      if (!isSafeTargetId(payload.targetId)) {
+        return res.status(400).json({ error: 'Invalid targetId' });
       }
       
       let clientIp = (payload as any).hostIp;
@@ -509,16 +518,16 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
     res.json(result);
   });
 
-  router.post('/traffic/entrypoint', (req, res) => {
+  router.post('/traffic/entrypoint', async (req, res) => {
     const { targetId, url } = req.body || {};
-    if (!targetId) return res.status(400).json({ error: 'targetId is required' });
+    if (!isSafeTargetId(targetId)) return res.status(400).json({ error: 'targetId is required' });
     const trimmed = typeof url === 'string' ? url.trim() : '';
-    if (trimmed && !/^https?:\/\//i.test(trimmed)) {
-      return res.status(400).json({ error: 'url must start with http:// or https://' });
+    if (trimmed) {
+      try { await assertSafeOutboundUrl(trimmed); } catch (e: any) { return res.status(400).json({ error: e.message }); }
     }
     const cfgPath = path.join(process.cwd(), 'data', 'remote_config.json');
     const cfg = readJsonSafe(cfgPath) || {};
-    if (!cfg[targetId]) return res.status(404).json({ error: `unknown target ${targetId}` });
+    if (!Object.prototype.hasOwnProperty.call(cfg, targetId)) return res.status(404).json({ error: `unknown target ${targetId}` });
     // Empty string clears the pin and falls back to discovery.
     if (trimmed) cfg[targetId].trafficBaseUrl = trimmed;
     else delete cfg[targetId].trafficBaseUrl;
@@ -528,15 +537,16 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
 
   router.post('/traffic/entrypoint/probe', async (req, res) => {
     const { url, path: probePath = '/' } = req.body || {};
-    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
-      return res.status(400).json({ error: 'url must start with http:// or https://' });
+    try { await assertSafeOutboundUrl(url); } catch (e: any) { return res.status(400).json({ error: e.message }); }
+    if (typeof probePath !== 'string' || !probePath.startsWith('/') || probePath.startsWith('//') || probePath.length > 512) {
+      return res.status(400).json({ error: 'path must start with a single /' });
     }
     const target = `${url.replace(/\/$/, '')}${probePath}`;
     const started = Date.now();
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 10_000);
-      const probe = await fetch(target, { signal: controller.signal });
+      const probe = await fetch(target, { redirect: 'manual', signal: controller.signal });
       clearTimeout(timer);
       res.json({ reachable: true, status: probe.status, ms: Date.now() - started, url: target });
     } catch (e: any) {
@@ -591,6 +601,9 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
   router.post('/traffic/start', async (req, res) => {
     if (!trafficController) return res.status(500).json({ error: 'Traffic controller unavailable' });
     const { targetId = 'all', profile = 'normal', mode = 'USER_JOURNEY', routeId, serviceId, endpointId, baseUrl, users, maxConcurrency, durationSec, endpointPaths } = req.body;
+    if (baseUrl) {
+      try { await assertSafeOutboundUrl(baseUrl); } catch (e: any) { return res.status(400).json({ error: e.message }); }
+    }
 
     const opts = {
       profile, mode, routeId, serviceId, endpointId, overrideUrl: baseUrl,
@@ -1264,6 +1277,13 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
   router.post('/config/remote', (req, res) => {
     try {
       const { targetId, projectName, ec2PublicIp, sshKeyPath, sshUsername, composeFilePath } = req.body;
+      // These end up on an ssh command line and in object keys, so they are checked before anything is written.
+      if (targetId !== undefined && !isSafeTargetId(targetId)) return res.status(400).json({ error: 'targetId may use letters, digits, dot, dash and underscore only' });
+      if (ec2PublicIp !== undefined && ec2PublicIp !== '' && !isSafeHost(ec2PublicIp)) return res.status(400).json({ error: 'host must be an IP address or a host name' });
+      if (sshUsername !== undefined && sshUsername !== '' && !isSafeUser(sshUsername)) return res.status(400).json({ error: 'ssh user name looks wrong' });
+      if (sshKeyPath !== undefined && sshKeyPath !== '' && !isSafeKeyPath(sshKeyPath)) return res.status(400).json({ error: 'ssh key path looks wrong' });
+      if (projectName !== undefined && (typeof projectName !== 'string' || projectName.length > 100)) return res.status(400).json({ error: 'project name is too long' });
+      if (composeFilePath !== undefined && composeFilePath !== '' && !isSafeKeyPath(composeFilePath)) return res.status(400).json({ error: 'compose file path looks wrong' });
       let currentConfig: any = {};
       
       if (fs.existsSync(configPath)) {
@@ -1273,6 +1293,7 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
       }
       
       const key = targetId || 'default';
+      if (!isSafeTargetId(key)) return res.status(400).json({ error: 'invalid targetId' });
       const newConfig = {
         ...currentConfig,
         [key]: {
@@ -1321,6 +1342,7 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
   // Remove a saved project: stop watching it, drop its config entry and everything recorded about it.
   router.delete('/config/remote/:targetId', (req, res) => {
     const targetId = req.params.targetId;
+    if (!isSafeTargetId(targetId)) return res.status(400).json({ error: 'invalid targetId' });
     try {
       const current = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, 'utf8')) : {};
       const existed = targetId in current || graphStore.targets.has(targetId);
