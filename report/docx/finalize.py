@@ -13,8 +13,9 @@ def short(c):
     if len(first) > 66:   # shorten at a natural break, never mid-phrase with an ellipsis
         for sep in (': ', '; ', ' (', ', ', ' of ', ' for ', ' and '):
             cut = first[:66].rfind(sep)
-            if cut > 24: first = first[:cut]; break
+            if cut > 16: first = first[:cut]; break
         else: first = first[:66].rsplit(' ', 1)[0]
+    if first.count('(') > first.count(')'): first = first[:first.rindex('(')]   # never leave an open bracket
     return first.rstrip(' ,;:')
 
 # ---------------------------------------------------------------- one page geometry for every section
@@ -95,13 +96,13 @@ def fit_table(tbl):
     for tag in ('tblpPr', 'tblOverlap'): 
         for e in pr.findall(q(tag)): pr.remove(e)
     if len(new) == 3 and sum(widths) > 9000:   # contents / figure / table lists: narrow number columns, wide title
-        new = [1500, TEXT_W - 1500 - 1100, 1100]
+        new = [1500, TEXT_W - 1500 - 1350, 1350]
         for g, w_ in zip(gcs, new): g.set(q('w'), str(w_))
         for tr_ in tbl.findall(q('tr'))[1:]:   # rows only as tall as their text, so each list fits one page
             for h_ in tr_.iter(q('trHeight')):
-                h_.set(q('val'), '330'); h_.set(q('hRule'), 'atLeast')
+                h_.set(q('val'), '560' if 'CONTENTS' in ''.join(tbl.itertext()) else '330'); h_.set(q('hRule'), 'atLeast')
             for rp in tr_.iter(q('rPr')):
-                for z in rp.findall(q('sz')): z.set(q('val'), '20')
+                for z in rp.findall(q('sz')): z.set(q('val'), '24' if 'CONTENTS' in ''.join(tbl.itertext()) else '20')
         for cp in tbl.iter(q('p')):
             pf = Paragraph(cp, D).paragraph_format; pf.line_spacing = 1.0; pf.space_before = Pt(1); pf.space_after = Pt(1)
             pf.left_indent = 0; pf.right_indent = 0; pf.first_line_indent = 0
@@ -132,8 +133,6 @@ def front_paragraph(p, squeeze):
         sz = OxmlElement('w:sz'); sz.set(q('val'), '14'); m.append(sz)
         sp = rpr.find(q('spacing'))
         if sp is not None and sp.get(q('lineRule')) == 'exact': sp.set(q('line'), '160')
-    if re.match(r'^(ANISH C|ROYSON SALIS|DHANUSH K MURTHY|K BHARATH PARMAR) \(', t):   # signatures under the acknowledgements
-        p.paragraph_format.left_indent = Pt(270); p.paragraph_format.right_indent = 0
     if t == 'MANGALORE INSTITUTE OF TECHNOLOGY & ENGINEERING':   # institute line: no negative indent, fits inside the border
         pf = p.paragraph_format; pf.left_indent = 0; pf.right_indent = 0; pf.first_line_indent = 0
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -158,7 +157,7 @@ def small_rows(table):
     for tr_ in table._tbl.findall(W + 'tr')[1:]:
         for tc in tr_.findall(W + 'tc'):
             for p in tc.findall(W + 'p'):
-                for r in Paragraph(p, D).runs: r.font.size = Pt(10)
+                for r in Paragraph(p, D).runs: r.font.size = Pt(12 if 'CONTENTS' in ''.join(table._tbl.itertext()) else 10)
 
 def fill(table, rows, pages):
     tmpl = copy.deepcopy(table.rows[1]._tr)

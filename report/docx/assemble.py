@@ -44,6 +44,7 @@ def par(i): return Paragraph(els[i], T)
 
 # ---------------------------------------------------------------- front matter
 cover = {13: None}
+par(13).paragraph_format.space_before = Pt(10)
 settext(par(15), '  ' + COURSE.replace('--', '–'))
 settext(par(17), '“' + TITLE.upper() + '”')
 settext(par(25), DEPT + ' ')
@@ -77,53 +78,97 @@ cert_parts = [(f'This is to certify that the Project Phase – II ({COURSE_CODE}
                'The project has been approved as it satisfies the academic requirements in respect of project work prescribed for the Bachelor of Engineering degree.', False)]
 pc = par(59)
 settext(pc, cert_parts[0][0])
-pc.paragraph_format.line_spacing = 1.35   # keeps the whole certificate, signatures included, on one page
+pc.paragraph_format.line_spacing = 1.25   # keeps the whole certificate, signatures included, on one page
 base = pc.runs[0]._r
 for text, bold in cert_parts[1:]:
     r = copy.deepcopy(base); pc._p.append(r)
     pc.runs[-1].text = text
 for r_, (_, bold) in zip(pc.runs, cert_parts): r_.bold = bold
-def signature(i, lines):
-    p = par(i); p.runs[0].text = '\n'.join(lines)
+def bold_segments(p, segs):
+    """replace the text of a paragraph with (text, bold) segments, keeping the first run's formatting"""
+    settext(p, segs[0][0]); base = p.runs[0]._r
+    for text, b in segs[1:]:
+        r = copy.deepcopy(base); p._p.append(r); p.runs[-1].text = text
+    for r_, (_, b) in zip(p.runs, segs): r_.bold = b
+
+# ---- signature block: the template's drawn lines and three-column sections misalign on A4, so it becomes one table
+for i in (60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73):
+    els[i].getparent().remove(els[i])
+def cell_border(cell, bottom=False):
+    tcpr = cell._tc.get_or_add_tcPr()
+    b = OxmlElement('w:tcBorders')
+    for side in ('top', 'left', 'right', 'bottom'):
+        e = OxmlElement('w:' + side)
+        on = (side == 'bottom' and bottom)
+        e.set(qn('w:val'), 'single' if on else 'nil')
+        if on: e.set(qn('w:sz'), '8'); e.set(qn('w:space'), '0'); e.set(qn('w:color'), '000000')
+        b.append(e)
+    tcpr.append(b)
+sig = T.add_table(rows=2, cols=5)
+els[63].addprevious(sig._tbl)
+sw = [3000, 240, 2650, 240, 2544]
+pr = sig._tbl.tblPr
+for tag in ('w:tblStyle', 'w:tblW', 'w:tblLayout', 'w:jc'):
+    for e in pr.findall(qn(tag)): pr.remove(e)
+tw = OxmlElement('w:tblW'); tw.set(qn('w:w'), str(sum(sw))); tw.set(qn('w:type'), 'dxa'); pr.append(tw)
+lay = OxmlElement('w:tblLayout'); lay.set(qn('w:type'), 'fixed'); pr.append(lay)
+for gc, w_ in zip(sig._tbl.tblGrid.findall(qn('w:gridCol')), sw): gc.set(qn('w:w'), str(w_))
+who = [(GUIDE, 'Project Guide'), None, (HOD, 'Head of Dept. AI & ML'), None, (PRIN, 'Principal')]
+for ci in range(5):
+    top, bot = sig.rows[0].cells[ci], sig.rows[1].cells[ci]
+    for c_, w_ in ((top, sw[ci]), (bot, sw[ci])):
+        tcpr = c_._tc.get_or_add_tcPr()
+        cw = OxmlElement('w:tcW'); cw.set(qn('w:w'), str(w_)); cw.set(qn('w:type'), 'dxa'); tcpr.insert(0, cw)
+    cell_border(top, bottom=who[ci] is not None); cell_border(bot)
+    if who[ci]:
+        p = bot.paragraphs[0]; p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_before = Pt(3); p.paragraph_format.space_after = Pt(0); p.paragraph_format.line_spacing = 1.1
+        r = p.add_run(who[ci][0]); r.bold = True; r.font.size = Pt(10.5); r.font.name = 'Times New Roman'
+        r.add_break(); r2 = p.add_run(who[ci][1]); r2.bold = True; r2.font.size = Pt(10.5); r2.font.name = 'Times New Roman'
+sig.rows[0]._tr.get_or_add_trPr().append(OxmlElement('w:cantSplit'))
+th = OxmlElement('w:trHeight'); th.set(qn('w:val'), '820'); th.set(qn('w:hRule'), 'atLeast'); sig.rows[0]._tr.get_or_add_trPr().append(th)
+# examiner lines, as in the department's certificate
+def examiner(text, indent_cm=0.0, before=10):
+    e = copy.deepcopy(els[59]); els[63].addprevious(e)
+    p = Paragraph(e, T)
     for r in p.runs[1:]: r._r.getparent().remove(r._r)
-    p.runs[0].bold = True
-# the two drawn signature lines sit at fixed offsets and fall outside a narrower text area; use tab leaders instead
-sl = par(62)
-for r_ in list(sl._p.findall(qn('w:r'))): sl._p.remove(r_)
-sl.paragraph_format.left_indent = 0; sl.paragraph_format.first_line_indent = 0
-for pos_, lead_ in ((Cm(10.0), 'none'),):
-    tabs_ = sl._p.get_or_add_pPr().find(qn('w:tabs'))
-    if tabs_ is None: tabs_ = OxmlElement('w:tabs'); sl._p.get_or_add_pPr().append(tabs_)
-    t_ = OxmlElement('w:tab'); t_.set(qn('w:val'), 'left'); t_.set(qn('w:leader'), lead_); t_.set(qn('w:pos'), str(int(pos_ / 635))); tabs_.append(t_)
-r_ = sl.add_run('_' * 24 + '\t' + '_' * 24); r_.font.size = Pt(12); r_.bold = True
-signature(64, [GUIDE, 'Project Guide'])
-signature(66, [HOD, 'Head of Dept. AI & ML'])
-signature(71, [PRIN, 'Principal'])
-# the signature block is a three-column section; widen the outer columns so names stay on one line
-cols = els[67].find('.//' + qn('w:cols'))
-for c_, (w_, sp) in zip(cols.findall(qn('w:col')), [(3700, 200), (1569, 200), (3700, None)]):
-    c_.set(qn('w:w'), str(w_))
-    if sp is not None: c_.set(qn('w:space'), str(sp))
-for i in (64, 66, 71): blacken(par(i))
+    p.runs[0].text = text; p.runs[0].bold = False; p.runs[0].font.size = Pt(11.5)
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p.paragraph_format.line_spacing = 1.0; p.paragraph_format.space_before = Pt(before); p.paragraph_format.space_after = Pt(0)
+    p.paragraph_format.left_indent = Cm(indent_cm)
+    return p
+examiner('Internal Examiner’s Name: ' + '_' * 30, before=18)
+examiner('Sign: ' + '_' * 30, indent_cm=1.55, before=6)
+examiner('External Examiner’s Name: ' + '_' * 30, before=10)
+examiner('Sign: ' + '_' * 30, indent_cm=1.55, before=6)
 
 # declaration
 decl = (f'We declare that this Project Phase – II ({COURSE_CODE}) report titled “{TITLE}” submitted in partial fulfillment of the degree of B.E. in {DEPT_T} '
         f'is a record of original work carried out by us under the supervision of {GUIDE}, and has not formed the basis for the award of any other degree, in this or any other Institution or University. '
         'In keeping with ethical practice in reporting scientific information, due acknowledgements have been made wherever the findings of others have been cited.')
 settext(par(75), '      ' + decl)
+par(75).paragraph_format.line_spacing = 1.15
 decl_tbl = Table(els[77], T)
 for k in range(4):
-    c = decl_tbl.rows[k + 1].cells
+    row = decl_tbl.rows[k + 1]
+    c = row.cells
     c[1].paragraphs[0].text = ''
-    r = c[1].paragraphs[0].add_run(f'{ST[k][0]} ({ST[k][1]})')
+    r = c[1].paragraphs[0].add_run(f'{ST[k][0].title()} ({ST[k][1]})')
+    c[1].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.LEFT
+    c[1].paragraphs[0].paragraph_format.left_indent = Cm(0.3)
+    trpr = row._tr.get_or_add_trPr()
+    for h_ in trpr.findall(qn('w:trHeight')): trpr.remove(h_)
+    h_ = OxmlElement('w:trHeight'); h_.set(qn('w:val'), '640'); h_.set(qn('w:hRule'), 'atLeast'); trpr.append(h_)
 
 # acknowledgements
 settext(par(96), f'The successful completion of the Project Phase – II ({COURSE_CODE}) work titled “{TITLE}” would not have been possible without the support of those, whose constant guidance and encouragement helped turn our efforts into success.')
-settext(par(97), f'We would like to thank our Project Guide {GUIDE}, {GDES}, Department of {DEPT_T} for his/her constant encouragement and support extended throughout.')
-settext(par(98), f'We would like to express appreciation to {HOD}, Head of Department of {DEPT_T} for his/her support and guidance.')
-settext(par(99), f'We would like to thank our Principal {PRIN}, for encouraging us and giving us an opportunity to accomplish the project.')
+bold_segments(par(97), [('We would like to thank our Project Guide ', False), (GUIDE, True), (f', {GDES}, Department of {DEPT_T}, for the constant encouragement and support extended throughout.', False)])
+bold_segments(par(98), [('We would like to express appreciation to ', False), (HOD, True), (f', Head of Department of {DEPT_T}, for the support and guidance.', False)])
+bold_segments(par(99), [('We would like to thank our Principal ', False), (PRIN, True), (', for encouraging us and giving us an opportunity to accomplish the project.', False)])
 for k, i in enumerate((105, 106, 107, 108)):
-    settext(par(i), f'{ST[k][0]} ({ST[k][1]})')
+    settext(par(i), f'{ST[k][0].upper()} ({ST[k][1]})')
+    p = par(i); p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    pf = p.paragraph_format; pf.left_indent = 0; pf.right_indent = 0; pf.space_before = Pt(0); pf.space_after = Pt(0); pf.line_spacing = 1.15
 
 # abstract (the template limits it to 150 words)
 ABSTRACT = open(f'{R}/docx/abstract.txt').read().strip()
