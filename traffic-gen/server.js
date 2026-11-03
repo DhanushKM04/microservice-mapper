@@ -27,7 +27,7 @@ const TARGETS = {
 };
 
 /** A project with no workflow of its own gets the generic one, rather than a refusal. */
-const moduleFor = (id) => TARGETS[id] || generic;
+const moduleFor = (id) => TARGETS[id] || TARGETS[String(id).replace(/-\d+$/, '')] || generic;   // ledgerline-2 runs the Ledgerline journeys
 
 const TARGETS_CONFIG_PATH = path.join(__dirname, 'targets.json');
 function loadSavedUrls() {
