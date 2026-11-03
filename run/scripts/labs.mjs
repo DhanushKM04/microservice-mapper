@@ -20,8 +20,8 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..',
 const MAPPER = process.env.MAPPER_URL ?? 'http://localhost:3001';
 const DEFAULTS = ['ledgerline', 'shopflow'];
 // Fixed local ports per target so bookmarks keep working. Unknown targets get the next free pair after these.
-const PORTS = { ledgerline: { grafana: 23000, faultlab: 28100 }, shopflow: { grafana: 23100, faultlab: 28101 } };
-const REMOTE = { grafana: 3000, faultlab: 8099 };
+const PORTS = { ledgerline: { grafana: 23000, faultlab: 28100, prometheus: 29000 }, shopflow: { grafana: 23100, faultlab: 28101, prometheus: 29100 } };
+const REMOTE = { grafana: 3000, faultlab: 8099, prometheus: 9090 };
 const sock = (t) => path.join(os.tmpdir(), `mapper-labs-${t}.sock`);
 const expand = (p) => (p ?? '').replace(/^~(?=$|\/)/, os.homedir());
 
@@ -64,7 +64,7 @@ if (cmd !== 'up') { console.error('usage: npm run labs [-- up|down|status] [targ
 
 console.log(`IPs from ${from}\n`);
 let next = 0;
-const portsFor = (t) => PORTS[t] ?? (() => { next += 1; return { grafana: 23200 + next, faultlab: 28200 + next }; })();
+const portsFor = (t) => PORTS[t] ?? (() => { next += 1; return { grafana: 23200 + next, faultlab: 28200 + next, prometheus: 29200 + next }; })();
 let failed = 0;
 const links = [];
 for (const t of targets) {
@@ -77,11 +77,11 @@ for (const t of targets) {
   if (!(await reachable(ip))) { console.log(`  FAIL ${ip}:22 does not answer. The instance has a new public IP or is stopped: update it in the app or  npm run hosts -- set ${t} <new-ip>`); failed++; continue; }
   if (isUp(t)) ssh(['-S', sock(t), '-O', 'exit', 'x']);      // always re-open: it may point at an old IP
   const taken = [];
-  for (const port of [p.grafana, p.faultlab]) if (!(await portFree(port))) taken.push(port);
+  for (const port of [p.grafana, p.faultlab, p.prometheus]) if (!(await portFree(port))) taken.push(port);
   if (taken.length) { console.log(`  FAIL local port ${taken.join(', ')} is taken by something else`); failed++; continue; }
   const r = ssh(['-fN', '-M', '-S', sock(t), '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-o', 'BatchMode=yes',
     '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=10', '-i', key,
-    '-L', `127.0.0.1:${p.grafana}:127.0.0.1:${REMOTE.grafana}`, '-L', `127.0.0.1:${p.faultlab}:127.0.0.1:${REMOTE.faultlab}`, `${user}@${ip}`]);
+    '-L', `127.0.0.1:${p.grafana}:127.0.0.1:${REMOTE.grafana}`, '-L', `127.0.0.1:${p.faultlab}:127.0.0.1:${REMOTE.faultlab}`, '-L', `127.0.0.1:${p.prometheus}:127.0.0.1:${REMOTE.prometheus}`, `${user}@${ip}`]);
   if (r.status !== 0) { console.log(`  FAIL ssh: ${(r.stderr || '').trim().split('\n').pop()}`); failed++; continue; }
   const g = await get(`http://127.0.0.1:${p.grafana}/api/health`);
   let f = await get(`http://127.0.0.1:${p.faultlab}/`);
@@ -93,7 +93,7 @@ for (const t of targets) {
     f = await get(`http://127.0.0.1:${p.faultlab}/`);
   }
   console.log(`  grafana ${g.ok ? 'answers' : 'DOES NOT ANSWER (not running on this host?)'}, faultlab ${f.ok ? 'answers' : 'DOES NOT ANSWER (not running on this host?)'}`);
-  links.push(`${t}\n  Grafana : http://localhost:${p.grafana}/d/bench/${t}-test-bench?orgId=1&from=now-15m&to=now&timezone=browser&refresh=5s\n  FaultLab: http://localhost:${p.faultlab}`);
+  links.push(`${t}\n  Grafana : http://localhost:${p.grafana}/d/bench/${t}-test-bench?orgId=1&from=now-15m&to=now&timezone=browser&refresh=5s\n  FaultLab: http://localhost:${p.faultlab}\n  Prometheus: http://localhost:${p.prometheus}`);
 }
 if (links.length) console.log(`\n=== OPEN THESE ===\n${links.join('\n')}\n\nclose them with: npm run labs -- down`);
 process.exit(failed && !links.length ? 1 : 0);
