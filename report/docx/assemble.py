@@ -560,6 +560,7 @@ def tight_refs():
         if p_.text.startswith('Appendix ') or 'sectPr' in k.xml: break
         if not p_.text.strip(): continue
         pf_ = p_.paragraph_format; pf_.line_spacing = 1.0; pf_.space_before = Pt(0); pf_.space_after = Pt(5)
+        for r_ in p_.runs: r_.font.size = Pt(10)
 tight_refs()
 json.dump({'chapters': CHAPTERS, 'figs': FIGS, 'tabs': TABS}, open(f'{B}/index.json', 'w'), indent=1)
 for n_, dp in enumerate(T.element.body.iter('{%s}docPr' % NS['wp']), 1): dp.set('id', str(n_))

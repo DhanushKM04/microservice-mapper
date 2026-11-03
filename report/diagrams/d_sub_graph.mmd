@@ -1,0 +1,21 @@
+flowchart LR
+  A["Compose file<br/>declared edges<br/>confidence 0.40"]:::c_infra
+  B["Socket rows<br/>observed edges<br/>confidence 0.50 to 1.00"]:::c_collect
+  M["Merge<br/>declared<br/>+ observed"]:::c_graph
+  O["Orient each edge<br/>listening port first,<br/>ephemeral range next"]:::c_graph
+  D["Learned directions<br/>6 signals vote on<br/>undecided edges"]:::c_graph
+  W["Weights<br/>w = c x d x phi"]:::c_graph
+  G["Graph G<br/>N nodes, E directed edges<br/>N x N matrix, E non-zero"]:::c_rank
+  A --> M
+  B --> M
+  M --> O --> D --> W --> G
+  classDef c_ui fill:#DCE9FB,stroke:#2F5DA8,color:#111
+  classDef c_collect fill:#D3F0EA,stroke:#1B8574,color:#111
+  classDef c_graph fill:#E7E0F6,stroke:#6A4BA8,color:#111
+  classDef c_detect fill:#FFE6C9,stroke:#C9741A,color:#111
+  classDef c_rank fill:#FAD8DC,stroke:#BF3548,color:#111
+  classDef c_app fill:#DDF3D4,stroke:#3C8A2B,color:#111
+  classDef c_data fill:#F7ECC4,stroke:#A58318,color:#111
+  classDef c_infra fill:#ECECEC,stroke:#6F6F6F,color:#111
+  classDef c_test fill:#FFF4B8,stroke:#A89000,color:#111
+  classDef c_note fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#222

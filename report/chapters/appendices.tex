@@ -7,36 +7,6 @@
 \renewcommand{\thetable}{\thechapter.\arabic{table}}
 
 \clearpage
-\chapter{Engine Constants and Thresholds}
-\label{app:constants}
-\begin{table}[!htbp]
-\centering
-\caption{Rule-layer thresholds (defaults, adjustable on the Incidents page).}
-\small
-\renewcommand{\arraystretch}{1.15}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.4cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
-\toprule
-\textbf{Name} & \textbf{Default} & \textbf{Meaning}\\
-\midrule
-\texttt{minHistorySamples} & 12 & Samples a service needs before it is judged\\
-\texttt{zScoreAnomaly} & 3.5 & Deviation counted as anomalous (noise-normalised)\\
-\texttt{zScoreHigh} & 5.0 & Deviation at or above this is HIGH\\
-\texttt{zScoreCritical} & 8.0 & Deviation at or above this is CRITICAL\\
-\texttt{minDeltaPercent} & 5 & Smallest change worth a flag\\
-\texttt{absoluteHighPercent} & 70 & Absolute CPU or memory share counted as high\\
-\texttt{absoluteCriticalPercent} & 85 & Absolute share counted as critical\\
-\texttt{flatlineStdDev}, \texttt{flatline\-DeltaPercent} & 0.001, 30 & A series that goes flat after moving\\
-{\ttfamily criticalServices\-ForCritical} & 2 & Critical services before the incident is CRITICAL\\
-\texttt{silenceSamples} & 3 & Missed readings before a service counts as silent\\
-\texttt{monitoringGapShare} & 0.8 & Share of silent services that means the monitoring itself is down\\
-\texttt{explainAwayGamma} & 1.0 & Weight of what a sick callee explains ($\gamma$)\\
-\texttt{cascadeEdgeProbability} & 0.5 & Starting propagation probability of an edge\\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-
-\clearpage
 \chapter{Fault Classes}
 \label{app:faults}
 \begin{table}[!htbp]

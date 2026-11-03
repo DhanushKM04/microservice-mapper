@@ -19,7 +19,7 @@ Using only the observations available up to the current time $t$, the system mus
 These decisions must be made without labelled failure data or modifications to the monitored applications, and the processing must finish comfortably within the 5\,s collection interval.
 
 \section{Proposed Solution}
-The platform uses two cooperating agents connected through an evidence-weighted dependency graph. The \textbf{collector agent} gathers information from the monitored Docker host, and the \textbf{diagnosis assistant} analyses it to produce a likely cause, a forecast of which services fail next, a fault type, a runbook and an explanation that an operator can inspect. Figure~\ref{fig:arch} presents the complete architecture and Figure~\ref{fig:poll} the operations of a single 5-second cycle. The solution has seven stages, each described in Chapter~\ref{ch:method}.
+The platform uses two cooperating agents connected through an evidence-weighted dependency graph. The \textbf{collector agent} gathers information from the monitored Docker host, and the \textbf{diagnosis assistant} analyses it to produce a likely cause, a forecast of which services fail next, a fault type, a runbook and an explanation that an operator can inspect. Figure~\ref{fig:arch} presents the complete architecture; the work of one 5-second cycle is opened up in Section~\ref{sec:modules}. The solution has seven stages, each described in Chapter~\ref{ch:method}.
 \begin{enumerate}
 \item Observation. The collector retrieves container states, resource statistics and socket tables through SSH, so no software is installed on the monitored host.
 \item Graph construction. Dependencies declared in the Docker Compose file are combined with dependencies observed from active connections. The listening port decides the direction of an observed connection, and each edge receives an evidence confidence and a dependency share.
@@ -30,9 +30,14 @@ The platform uses two cooperating agents connected through an evidence-weighted 
 \item Diagnosis and explanation. The system classifies the likely fault type, attaches a runbook and presents the evidence behind every result.
 \end{enumerate}
 
-\figdiagram[System architecture]{d_architecture.pdf}{System architecture. The server connects to the target host through SSH and reads Docker information and the container socket tables; no software is installed on the monitored host. The three detection engines use the same readings and dependency graph, and the dashboard receives updates through a WebSocket.}{fig:arch}
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{d_architecture.pdf}
+\caption[System architecture]{System architecture. Left: the target host runs the unmodified application as Docker containers (application containers in green, data containers in gold, an optional monitoring stack in grey), and nothing is installed on it. Right: the mapper server on the operator machine reads the host over SSH and passes the data through the numbered steps 1 to 6 to the dashboard. Bottom: test tools used for the evaluation only. The colour code is the same in every diagram of this report.}
+\label{fig:arch}
+\end{figure}
 
-\figdiagram{d_poll_cycle.pdf}{One 5-second cycle: the system collects observations, updates the dependency graph, runs the three detection engines in parallel, ranks the findings and pushes the updates to the dashboard.}{fig:poll}
+\paragraph{How to read Figure~\ref{fig:arch}.} Follow the numbered markers. The mapper server reads the target host over SSH every five seconds (step 1, teal), turns the sockets it finds into a call graph (2, purple), runs the three detection engines on the same readings (3, orange), ranks the likely causes and predicts what fails next (4, red), and publishes the result through its API (5, blue) to the dashboard (6). The two outer frames show where each part runs, so the diagram also answers a deployment question: only Docker and SSH access are needed on the host. The yellow test tools never take part in a diagnosis: the fault injector writes its ledger to a file the detection engines cannot read, and the evaluation harness opens that file only when scoring.
 
 \section{Requirements}
 The requirements define the functionality the system must provide and the qualities it needs for reliable, safe and reproducible operation.
@@ -105,6 +110,46 @@ The architecture has five layers (Figure~\ref{fig:arch}), each with its own resp
 \textbf{Test tools.} A traffic generator with per-application workflows and workload profiles, and a fault injector that kills or pauses containers, applies resource limits or detaches the network. The injector writes its ledger to a file the detection system never reads, keeping the ground truth apart from the engines' inputs.
 
 The server listens on port 3001 for HTTP and WebSocket traffic, the dashboard on 5173 and the traffic generator on 4400. SSH to the monitored hosts uses port 22, and the traffic generator reaches the application's front end, typically on port 8080.
+
+\subsection{The processing modules in detail}
+\label{sec:modules}
+Figure~\ref{fig:arch} is deliberately coarse. Figures~\ref{fig:m1} to~\ref{fig:m4} open the four processing modules one at a time. They use the same colours and the same numbers as steps 1 to 4 of Figure~\ref{fig:arch}, and each one shows what goes in, what every step does, and what comes out, including the shape of the data (these shapes are explained together in Section~\ref{sec:datashapes}).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{d_sub_collect.pdf}
+\caption[Module 1: collection and connection]{Module 1, collection and connection: the only part that touches the target host. Colours as in Figure~\ref{fig:arch}.}
+\label{fig:m1}
+\end{figure}
+
+\textbf{Module 1 in plain words.} One SSH session per target runs commands from a fixed catalogue, so a value typed into the dashboard can never become an arbitrary command. Parsers turn the text answers of Docker and \texttt{/proc} into typed rows, and the output is one reading of eight numbers plus a container state for every service, every five seconds.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{d_sub_graph.pdf}
+\caption[Module 2: graph building]{Module 2, graph building: declared and observed edges become one directed, weighted graph. Colours as in Figure~\ref{fig:arch}.}
+\label{fig:m2}
+\end{figure}
+
+\textbf{Module 2 in plain words.} Every connection is visible from both ends, so the module merges what the Compose file declares with what the sockets show and decides who calls whom: the end that owns the listening port is the callee, and the learned directions settle the rest. Each edge then gets a weight that combines how sure we are of it (confidence) with how much of the caller's traffic it carries (share).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{d_sub_detect.pdf}
+\caption[Module 3: detection engines]{Module 3, detection engines: three lanes read the same readings, and the hybrid alarm combines them. Colours as in Figure~\ref{fig:arch}.}
+\label{fig:m3}
+\end{figure}
+
+\textbf{Module 3 in plain words.} It asks of every service: is it behaving unusually for the work it is being given? The rule lane scores each signal robustly, the ML lane first removes the change in workload that all services share and scores what is left, and the fact lane reads the container state. A fact alone raises the alarm; the model or the rules must hold for two windows in a row.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{d_sub_rank.pdf}
+\caption[Module 4: ranking, prediction and diagnosis]{Module 4, ranking, prediction and diagnosis: runs while the alarm is on. Colours as in Figure~\ref{fig:arch}.}
+\label{fig:m4}
+\end{figure}
+
+\textbf{Module 4 in plain words.} While an alarm is on, each deviation is split into what the service does on its own and what its callees explain, a random walk over the call graph ranks the suspects (container facts first), risk spreads over the graph to name the services likely to fail next, and the top suspect's fault type selects a short runbook.
 
 \section{Agent Design}
 

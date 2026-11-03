@@ -1,0 +1,20 @@
+flowchart LR
+  S["SSH session<br/>one per target<br/>fixed command catalogue<br/>sanitised arguments"]:::c_collect
+  T["Target host<br/>Docker daemon<br/>socket tables<br/>interface counters"]:::c_infra
+  P["Parsers<br/>container list, inspect,<br/>stats, socket rows,<br/>byte counters"]:::c_collect
+  R["Reading per service<br/>8 numbers + state<br/>+ socket rows"]:::c_graph
+  S -->|"commands, every 5 s"| T
+  T -->|"text output"| P
+  P -->|"typed rows"| R
+  N["Reading by process id works for every image, even without a shell. New containers are found every 180 s. A metric not reported stays missing, never zero."]:::c_note
+  R ~~~ N
+  classDef c_ui fill:#DCE9FB,stroke:#2F5DA8,color:#111
+  classDef c_collect fill:#D3F0EA,stroke:#1B8574,color:#111
+  classDef c_graph fill:#E7E0F6,stroke:#6A4BA8,color:#111
+  classDef c_detect fill:#FFE6C9,stroke:#C9741A,color:#111
+  classDef c_rank fill:#FAD8DC,stroke:#BF3548,color:#111
+  classDef c_app fill:#DDF3D4,stroke:#3C8A2B,color:#111
+  classDef c_data fill:#F7ECC4,stroke:#A58318,color:#111
+  classDef c_infra fill:#ECECEC,stroke:#6F6F6F,color:#111
+  classDef c_test fill:#FFF4B8,stroke:#A89000,color:#111
+  classDef c_note fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#222

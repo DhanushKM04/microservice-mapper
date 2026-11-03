@@ -1,0 +1,44 @@
+flowchart TB
+  subgraph A["A. From a reading to a service level (one model per project)"]
+    direction TB
+    subgraph A1[" "]
+      direction LR
+      a1["a. Reading x<br/>1 × 8 per service, plus state<br/>one per 5-second cycle"]:::c_graph --> a2["b. Window, slow reference<br/>120 × 8 and 360 × 8<br/>readings below the alarm line"]:::c_graph --> a3["c. Reference r, shifts d<br/>1 × 8 and 120 × 8<br/>log(v+u), median of 360"]:::c_detect
+    end
+    subgraph A2[" "]
+      direction LR
+      a4["d. Load factor L<br/>one number per time step<br/>median over carrying signals"]:::c_detect --> a5["e. Slopes b<br/>1 × 8<br/>ridge regression, weight 60"]:::c_detect --> a6["f. Deviations z, levels<br/>N × 8, then N × 1<br/>residual / spread, max of 8"]:::c_rank
+    end
+    A1 --> A2
+  end
+  subgraph B["B. On the call graph (ranking, cascade, fault type)"]
+    direction TB
+    subgraph B1[" "]
+      direction LR
+      b1["g. Graph W<br/>N × N, E non-zero<br/>weights c · d · phi"]:::c_graph --> b2["h. Transition T<br/>N × N, rows sum to 1<br/>anomaly-weighted, plus stay"]:::c_rank --> b3["i. Walk share pi<br/>N × 1<br/>60 steps, restart 0.15"]:::c_rank
+    end
+    subgraph B2[" "]
+      direction LR
+      c1["j. Edge probability p<br/>E values<br/>(k + 1) / (n + 2)"]:::c_graph --> c2["k. Risk P<br/>N × 1<br/>noisy-OR from the root"]:::c_rank
+      c3["Fault features<br/>35 × 1<br/>top suspect only"]:::c_rank
+      c2 ~~~ c3
+    end
+    B1 --> B2
+  end
+  A --> B
+  classDef c_ui fill:#DCE9FB,stroke:#2F5DA8,color:#111
+  classDef c_collect fill:#D3F0EA,stroke:#1B8574,color:#111
+  classDef c_graph fill:#E7E0F6,stroke:#6A4BA8,color:#111
+  classDef c_detect fill:#FFE6C9,stroke:#C9741A,color:#111
+  classDef c_rank fill:#FAD8DC,stroke:#BF3548,color:#111
+  classDef c_app fill:#DDF3D4,stroke:#3C8A2B,color:#111
+  classDef c_data fill:#F7ECC4,stroke:#A58318,color:#111
+  classDef c_infra fill:#ECECEC,stroke:#6F6F6F,color:#111
+  classDef c_test fill:#FFF4B8,stroke:#A89000,color:#111
+  classDef c_note fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#222
+  style A fill:#FBFAFE,stroke:#6A4BA8
+  style B fill:#FFF7F8,stroke:#BF3548
+  style A1 fill:#FBFAFE,stroke:#FBFAFE
+  style A2 fill:#FBFAFE,stroke:#FBFAFE
+  style B1 fill:#FFF7F8,stroke:#FFF7F8
+  style B2 fill:#FFF7F8,stroke:#FFF7F8

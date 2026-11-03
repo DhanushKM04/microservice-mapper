@@ -1,0 +1,30 @@
+flowchart LR
+  IN["Inputs<br/>alarm, levels (N x 1)<br/>call graph (N x N)<br/>container facts"]:::c_detect
+  subgraph A["Who started it"]
+    direction LR
+    D1["Own vs explained<br/>raw = max(own,<br/>symptom - callee)"]:::c_rank --> D2["Random walk on G<br/>N x N matrix<br/>share pi (N x 1)"]:::c_rank --> D3["Ranked suspects<br/>facts first, then pi"]:::c_rank
+  end
+  subgraph B["Who is next"]
+    direction LR
+    C1["Cascade model<br/>p per edge (E values)<br/>noisy-OR"]:::c_rank --> C2["Risk P (N x 1)<br/>likely next services<br/>early warning"]:::c_rank
+  end
+  subgraph C["What kind of fault"]
+    direction LR
+    F1["35 features of<br/>the top suspect<br/>(35 x 1)"]:::c_rank --> F2["Random forest<br/>one of 9 types"]:::c_rank --> F3["Runbook and<br/>explanation"]:::c_rank
+  end
+  IN --> A
+  IN --> B
+  IN --> C
+  classDef c_ui fill:#DCE9FB,stroke:#2F5DA8,color:#111
+  classDef c_collect fill:#D3F0EA,stroke:#1B8574,color:#111
+  classDef c_graph fill:#E7E0F6,stroke:#6A4BA8,color:#111
+  classDef c_detect fill:#FFE6C9,stroke:#C9741A,color:#111
+  classDef c_rank fill:#FAD8DC,stroke:#BF3548,color:#111
+  classDef c_app fill:#DDF3D4,stroke:#3C8A2B,color:#111
+  classDef c_data fill:#F7ECC4,stroke:#A58318,color:#111
+  classDef c_infra fill:#ECECEC,stroke:#6F6F6F,color:#111
+  classDef c_test fill:#FFF4B8,stroke:#A89000,color:#111
+  classDef c_note fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#222
+  style A fill:#FFF7F8,stroke:#BF3548
+  style B fill:#FFF7F8,stroke:#BF3548
+  style C fill:#FFF7F8,stroke:#BF3548

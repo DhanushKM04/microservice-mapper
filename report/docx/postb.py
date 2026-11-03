@@ -12,8 +12,8 @@ from docx.oxml.ns import qn
 CAPTION = re.compile(r'^(Figure|Table) [0-9A-C]+\.[0-9]+:')
 WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
 A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
-MAX_H = Cm(16.5)        # a figure plus its caption must fit on one page (22.9 cm of text height)
-MAX_W = Cm(16.0)
+MAX_H = Cm(11.5)        # a figure plus its caption must fit on one page with room for text
+MAX_W = Cm(15.5)
 
 
 def is_image(p):

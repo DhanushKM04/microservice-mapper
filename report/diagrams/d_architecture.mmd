@@ -1,30 +1,56 @@
 flowchart TB
-  UI["Operator dashboard (React 19, Vite)<br/>2D graph, 3D scene, incidents, telemetry,<br/>traces, detection engines"]
-  subgraph SRV["Mapper server: Node.js, Express 5, port 3001"]
-    direction TB
-    API["REST and WebSocket API"]
-    GS["GraphStore and EdgeWeights<br/>nodes, edges, targets,<br/>evidence confidence x dependency share"]
-    ST["MetricStore (ring buffers)<br/>TraceStore (connection events)"]
-    ENG["Detection engines<br/>Rules | ML | Hybrid, in parallel"]
-    RCA["RCAEngine and IncidentManager<br/>ranking, cascade, fault type, runbook"]
-    RISK["RiskEngine and CascadeEngine<br/>risk, what-if, blast radius"]
-    API --> GS --> ST --> ENG --> RCA
-    GS --> RISK
-  end
-  subgraph HOST["Target host, nothing installed"]
+  subgraph TEST["TEST TOOLS - used for the evaluation only"]
     direction LR
-    DK["Docker daemon<br/>ps, inspect, stats, logs"]
-    PROC["Socket tables<br/>/proc/PID/net/tcp"]
-    APP["Unmodified<br/>microservice stack"]
-    DK --- APP --- PROC
+    TG["traffic-gen<br/>virtual users"]:::c_test
+    FI["Blind fault injector<br/>and private ledger"]:::c_test
+    EV["Evaluation harness<br/>scores vs the ledger"]:::c_test
+    TG ~~~ FI ~~~ EV
   end
-  subgraph TOOLS["Test tools"]
+  subgraph HOST["TARGET HOST - Linux with Docker, nothing installed"]
     direction LR
-    TG["traffic-gen"]
-    FI["Blind fault injector"]
+    DD["Docker daemon and<br/>/proc socket tables"]:::c_infra
+    GW["Application<br/>containers<br/>gateway, services"]:::c_app
+    DB["Data containers<br/>PostgreSQL, Redis,<br/>NATS"]:::c_data
+    MON["Monitoring<br/>containers<br/>Prometheus, Grafana"]:::c_infra
+    DD ~~~ GW ~~~ DB ~~~ MON
   end
-  UI <-->|"HTTP and WebSocket"| API
-  GS <-->|"SSH, every 5 s"| HOST
-  RCA --> API
-  RISK --> API
-  TOOLS -->|"load, kill, pause, limits"| APP
+  subgraph SRV["OPERATOR MACHINE - mapper server, one Node.js process, port 3001"]
+    direction LR
+    M1["1 Collection<br/>and connection<br/>SSH, fixed<br/>commands"]:::c_collect
+    M2["2 Graph<br/>building<br/>sockets +<br/>Compose"]:::c_graph
+    M3["3 Detection<br/>engines<br/>Rules, ML,<br/>Hybrid"]:::c_detect
+    M4["4 Ranking,<br/>cascade,<br/>diagnosis"]:::c_rank
+    API["5 API and<br/>WebSocket<br/>push every 5 s"]:::c_ui
+    M1 --> M2 --> M3 --> M4 --> API
+  end
+  UI["6 Operator dashboard (browser): React 19, Vite - 2D graph, 3D scene, incidents, engines"]:::c_ui
+  TEST -->|"HTTP load, faults: kill, pause, limits"| HOST
+  HOST ==>|"SSH :22, every 5 s"| SRV
+  SRV <-->|"HTTP + WebSocket"| UI
+  subgraph LEG["Colour code, same in every diagram"]
+    direction LR
+    L1["Operator"]:::c_ui
+    L2["Collection"]:::c_collect
+    L3["Graph, data"]:::c_graph
+    L4["Detection"]:::c_detect
+    L5["Ranking"]:::c_rank
+    L6["App container"]:::c_app
+    L7["Data store"]:::c_data
+    L8["Infra"]:::c_infra
+    L9["Test tool"]:::c_test
+    L1 ~~~ L2 ~~~ L3 ~~~ L4 ~~~ L5 ~~~ L6 ~~~ L7 ~~~ L8 ~~~ L9
+  end
+  UI ~~~ LEG
+  classDef c_ui fill:#DCE9FB,stroke:#2F5DA8,color:#111
+  classDef c_collect fill:#D3F0EA,stroke:#1B8574,color:#111
+  classDef c_graph fill:#E7E0F6,stroke:#6A4BA8,color:#111
+  classDef c_detect fill:#FFE6C9,stroke:#C9741A,color:#111
+  classDef c_rank fill:#FAD8DC,stroke:#BF3548,color:#111
+  classDef c_app fill:#DDF3D4,stroke:#3C8A2B,color:#111
+  classDef c_data fill:#F7ECC4,stroke:#A58318,color:#111
+  classDef c_infra fill:#ECECEC,stroke:#6F6F6F,color:#111
+  classDef c_test fill:#FFF4B8,stroke:#A89000,color:#111
+  style HOST fill:#F4FAF1,stroke:#3C8A2B,stroke-width:2px,stroke-dasharray:6 4
+  style SRV fill:#F6F9FE,stroke:#2F5DA8,stroke-width:2px
+  style TEST fill:#FFFEF2,stroke:#A89000,stroke-width:2px,stroke-dasharray:6 4
+  style LEG fill:#FFFFFF,stroke:#BBBBBB

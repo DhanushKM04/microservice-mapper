@@ -31,8 +31,9 @@ Small development teams and academic projects often operate microservice applica
 These challenges motivated three key design decisions. First, useful monitoring information is already available at the host level: container state, CPU and memory usage relative to container limits, network statistics and open TCP socket tables all provide evidence about the condition and communication patterns of running services. Second, anomaly detection should account for differences between services. A value that is normal for one service may be unusual for another because their workloads and resource needs differ by orders of magnitude, so a baseline for each service is more appropriate than identical global thresholds. Third, diagnosis results should be explainable and reproducible. Operators need the evidence behind a decision rather than an unexplained score, and the evaluation therefore uses independent ground-truth records, confidence intervals, paired statistical tests and explicit reporting of unsuccessful approaches.
 
 \section{Objectives}
-The primary objective is to develop a monitoring and diagnosis platform for Docker-based microservices that identifies abnormal behaviour and assists root-cause analysis without modifying the monitored applications. The specific objectives are:
-\begin{enumerate}[label=\arabic*.]
+\label{sec:objectives}
+The primary objective is to develop a monitoring and diagnosis platform for Docker-based microservices that identifies abnormal behaviour and assists root-cause analysis without modifying the monitored applications. This is broken into a core set of eight objectives, O1 to O8. Each is stated so that it can be checked: Table~\ref{tab:objectives} gives the measure that judges it, and Section~\ref{sec:verify} reports, objective by objective, whether the results achieve it.
+\begin{enumerate}[label=\textbf{O\arabic*.}]
 \item To connect to Docker hosts through SSH, discover service dependencies, and display live service health, performance metrics and dependency relationships in two-dimensional and three-dimensional views.
 \item To infer communication directions from observed network sockets, and to use service behaviour to resolve cases in which the caller and callee cannot be identified directly.
 \item To detect abnormal service behaviour by comparing current observations with each service's recent history, combining a workload-aware learned model with robust statistical rules and treating container states, such as stopped or repeatedly restarting containers, as explicit evidence.
@@ -42,6 +43,28 @@ The primary objective is to develop a monitoring and diagnosis platform for Dock
 \item To implement three selectable detection engines (Rules, ML and Hybrid) and compare their detections, calculations and predictions on the same input observations.
 \item To evaluate the approach on real and synthetic fault campaigns with ground truth withheld from the detection pipeline, reporting confidence intervals, paired statistical tests, ablation experiments and negative results.
 \end{enumerate}
+
+\begin{table}[!htbp]
+\centering
+\caption{The core objectives, the measure that judges each, and where the result is reported.}
+\label{tab:objectives}
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.7cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.3cm}}
+\toprule
+\textbf{ID} & \textbf{Judged by} & \textbf{Reported in}\\
+\midrule
+O1 & Topology of three kinds of stack recovered over SSH with nothing installed; live 2D and 3D views & \S\ref{sec:prototype}, \S\ref{sec:verify}\\
+O2 & Share of true-call pairs oriented correctly, also when names are hidden & \S\ref{sec:dirsres}\\
+O3 & Faults detected, false alarms per hour, and time in alarm when only the workload changes & \S\ref{sec:workloadres}, \S\ref{sec:detres}\\
+O4 & Share of faults caught with the true cause named first, against rules and severity ranking & \S\ref{sec:detres}, \S\ref{sec:ablation}\\
+O5 & Calibration and ranking quality of who-is-next; faults warned before the alarm & \S\ref{sec:cascres}, \S\ref{sec:earlyres}\\
+O6 & Accuracy of the fault type on the suspect and on the true service & \S\ref{sec:earlyres}\\
+O7 & Same readings, three verdicts, shown and compared & \S\ref{sec:threeway}, \S\ref{sec:prototype}\\
+O8 & Blind ledger; real, live and held-out synthetic faults; intervals, paired tests, negative results & \S\ref{sec:resultsmain}, \S\ref{sec:live}\\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 \section{Scope of the Project}
 The project focuses on Docker-based microservice applications running on Linux hosts that are accessible through SSH. It collects container states, resource statistics and network socket information without inspecting application payloads or requiring changes to application code. The system was developed and evaluated on the following applications and test environments:
@@ -65,8 +88,8 @@ The significance of the project lies in measuring how far root-cause analysis an
 \item \textbf{Evidence-based root-cause ranking and direction inference.} A decomposition-based ranker accounts for direct evidence and for effects inherited from neighbouring services, and telemetry-based methods infer communication direction when socket information is insufficient.
 \item \textbf{Comparison of detection engines.} A Detection engines page runs the Rules, ML and Hybrid engines in parallel and shows what each detects, calculates and predicts on the same observations.
 \item \textbf{Reproducible evaluation.} A fault injector with a separate ground-truth record, a held-out synthetic benchmark, bootstrap confidence intervals, paired tests, ablation experiments and an amplification study, together with the approaches that did not help and a measurement bug that had concealed half of the real faults.
-\item \textbf{Working implementation.} A platform of about 42\,000 lines of TypeScript with 339 automated tests, a traffic generator and a host-checking tool, used throughout the experiments.
+\item \textbf{Working implementation.} A platform of about 42\,000 lines of TypeScript with 345 automated tests, a traffic generator and a host-checking tool, used throughout the experiments.
 \end{itemize}
 
 \section{Organization of the Report}
-The report is organised into seven chapters. Chapter~2 reviews existing research on anomaly detection, root-cause localisation, cascading failures, evaluation methods and observability tools, and identifies the gaps addressed by the project. Chapter~3 formulates the problem and presents the proposed system, including its architecture, scope and its monitoring and diagnosis agents. Chapter~4 explains the methodology, the models used in the pipeline, the evaluation measures, the fault-injection procedure and the statistical techniques. Chapter~5 describes the implementation, including the system modules, core algorithms, configuration, prototype and testing. Chapter~6 presents the experimental results, compares the system with existing approaches and discusses the findings and limitations. Chapter~7 concludes with a summary, the limitations and directions for future work. The appendices give the engine constants and the fault classes.
+The report is organised into seven chapters. Chapter~2 reviews existing research on anomaly detection, root-cause localisation, cascading failures, evaluation methods and observability tools, and identifies the gaps addressed by the project. Chapter~3 formulates the problem and presents the proposed system, including its architecture, scope and its monitoring and diagnosis agents. Chapter~4 explains the methodology, the models used in the pipeline, the evaluation measures, the fault-injection procedure and the statistical techniques. Chapter~5 describes the implementation, including the system modules, core algorithms, configuration, prototype and testing. Chapter~6 presents the experimental results, compares the system with existing approaches and discusses the findings and limitations. Chapter~7 concludes with a summary, the limitations and directions for future work. The appendix gives the fault classes; the engine constants are in the repository wiki.

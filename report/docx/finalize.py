@@ -10,11 +10,11 @@ W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 def short(c):
     c = re.sub(r'\s+', ' ', c).strip()
     first = re.split(r'(?<=[a-z\)])\.\s', c)[0].rstrip('.')
-    if len(first) > 95:   # shorten at a natural break, never mid-phrase with an ellipsis
-        for sep in (': ', '; ', ' (', ', '):
-            cut = first[:95].rfind(sep)
-            if cut > 30: first = first[:cut]; break
-        else: first = first[:95].rsplit(' ', 1)[0]
+    if len(first) > 66:   # shorten at a natural break, never mid-phrase with an ellipsis
+        for sep in (': ', '; ', ' (', ', ', ' of ', ' for ', ' and '):
+            cut = first[:66].rfind(sep)
+            if cut > 24: first = first[:cut]; break
+        else: first = first[:66].rsplit(' ', 1)[0]
     return first.rstrip(' ,;:')
 
 # ---------------------------------------------------------------- one page geometry for every section
@@ -95,8 +95,13 @@ def fit_table(tbl):
     for tag in ('tblpPr', 'tblOverlap'): 
         for e in pr.findall(q(tag)): pr.remove(e)
     if len(new) == 3 and sum(widths) > 9000:   # contents / figure / table lists: narrow number columns, wide title
-        new = [1300, TEXT_W - 1300 - 1300, 1300]
+        new = [1500, TEXT_W - 1500 - 1100, 1100]
         for g, w_ in zip(gcs, new): g.set(q('w'), str(w_))
+        for tr_ in tbl.findall(q('tr'))[1:]:   # rows only as tall as their text, so each list fits one page
+            for h_ in tr_.iter(q('trHeight')):
+                h_.set(q('val'), '330'); h_.set(q('hRule'), 'atLeast')
+            for rp in tr_.iter(q('rPr')):
+                for z in rp.findall(q('sz')): z.set(q('val'), '20')
         for cp in tbl.iter(q('p')):
             pf = Paragraph(cp, D).paragraph_format; pf.line_spacing = 1.0; pf.space_before = Pt(1); pf.space_after = Pt(1)
             pf.left_indent = 0; pf.right_indent = 0; pf.first_line_indent = 0
@@ -149,6 +154,12 @@ toc = TS['CONTENTS']
 lists = [t for t in D.tables if len(t.rows[0].cells) > 1 and t.rows[0].cells[1].text.strip().upper() == 'TITLE']
 lof, lot = lists[0], lists[1]
 
+def small_rows(table):
+    for tr_ in table._tbl.findall(W + 'tr')[1:]:
+        for tc in tr_.findall(W + 'tc'):
+            for p in tc.findall(W + 'p'):
+                for r in Paragraph(p, D).runs: r.font.size = Pt(10)
+
 def fill(table, rows, pages):
     tmpl = copy.deepcopy(table.rows[1]._tr)
     for r in list(table.rows)[1:]: table._tbl.remove(r._tr)
@@ -165,6 +176,7 @@ def fill(table, rows, pages):
                 for r in runs[1:]: r._r.getparent().remove(r._r)
             else:
                 p.add_run(text)
+    small_rows(table)
 
 toc_rows = []
 for n, t in idx['chapters']:

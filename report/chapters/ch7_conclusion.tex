@@ -6,6 +6,7 @@
 We built a platform that watches containerised microservices from outside, recovers their call graph and diagnoses incidents without labels. A collector reads Docker state, statistics and socket tables over SSH. The graph orients each edge by its listening port. A load-aware residual model and a robust rule layer share the alarm, and container facts count as evidence. Each deviation is split into what neighbours explain and what they do not, and a random walk over the call graph orders the suspects. Learned Beta--Binomial edge probabilities in a cascade model predict who falls next. The dashboard draws the result in 2D and 3D, and the Detection engines page runs Rules, ML and Hybrid side by side. We tested it on 62 faults injected blind into two real systems and 178 held-out synthetic faults, and operated it on further benchmark applications on EC2.
 
 \section{Conclusions}
+Set against the eight objectives of Section~\ref{sec:objectives} (Table~\ref{tab:verify-obj}), five are met (O1, O2, O3, O7 and O8) and three are met in part (O4, O5 and O6). For O4 the gain over rules points the right way but is not statistically significant. For O5 the real systems produced too few cascades to test learned propagation, and early warning is weak. For O6 the fault type is reliable only when the suspect is right. The requirements of Chapter~\ref{ch:system} are verified in Table~\ref{tab:verify-req}, with fault diagnosis, early warning and portability short of full. The findings behind these verdicts are:
 \begin{enumerate}
 \item The first ML engine, a per-service Isolation Forest, mistook a change of workload for a fault. It sat in alarm for 23 to 52\% of fault-free recordings in which only the load moved, and every other workload-blind detector did the same or worse. A load-aware residual model estimates the work all services share and judges only what remains. It stays in alarm for 0\% of those recordings and matches the forest on injected faults (71\% against 69\% caught and named on the real ones).
 \item On 62 real faults the hybrid names the true cause first for 71\% against 63\% for the rule layer (paired $+8.1$ points, 95\% CI $[-1.6,+17.7]$, $p=0.117$); on the synthetic set the difference is $+5.6$ points, also not significant.
@@ -25,22 +26,19 @@ We built a platform that watches containerised microservices from outside, recov
 \item A fact-aware, decomposition-based ranker and learned call directions.
 \item A detection engines page showing three engines in parallel.
 \item A blind, reproducible evaluation that includes the negative results and a corrected measurement bug.
-\item A working platform with 339 automated tests, a traffic generator and host-diagnostic tools.
+\item A working platform with 345 automated tests, a traffic generator and host-diagnostic tools.
 \end{itemize}
 
 \section{Utility and Applications}
-Small teams running Docker Compose stacks that nobody wants to instrument can use the platform for on-call support. It also works as a first-line triage layer in front of heavier observability products, giving a ranked suspect and a runbook. Its what-if and blast-radius views serve resilience reviews. With a blind injector and replayable recordings it is a lab for teaching cascading failure, and a benchmark harness for new detectors and rankers, with ground truth the detector never sees.
+Small teams running Docker Compose stacks that nobody wants to instrument can use the platform for on-call support and as a first-line triage layer in front of heavier observability products. With a blind injector and replayable recordings it is also a teaching lab for cascading failure and a benchmark harness for new detectors and rankers.
 
 \section{Limitations}
 \begin{itemize}
 \item Coarse signals. Eight metrics every five seconds. A brownout on an almost idle service never raises an alarm; no engine here catches it.
-\item Two real systems. Architecture independence is argued from a cross-system check and synthetic topologies, not proven. Real cascades were too rare in the recordings to test learned propagation on real data.
+\item Two real systems, tuned by the authors. Architecture independence is argued from a cross-system check and synthetic topologies, not proven; real cascades were too rare to test learned propagation, real-system settings were not tuned on a held-out system, and the cost was timed on synthetic graphs of up to 320 services only.
 \item Edge evidence is not isolated offline. The recordings do not retain edge evidence, so the effect of the evidence weighting is not measured.
-\item No scaling measurement. The cost was measured on random graphs of 10 to 320 services with synthetic readings, on a shared virtual machine; no real system of that size was observed.
 \item Workload recordings are generated. Two traffic generators on two benches produced the load changes, not real users. A fault that starts in the middle of a large load change can also be masked by the load-aware model.
-\item Tuned by the authors. Real-system settings were not tuned on a held-out system, so those numbers are optimistic by an unmeasured margin.
-\item Auto-restart. The mapper restarts crashed containers by default (switch off with \texttt{MAPPER\_AUTO\_RESTART=off}); live runs with it on and off (Section~\ref{sec:live}) showed no difference on the two benches, but it should still be switched off when measuring detection.
-\item The push endpoint has a built-in token, which must be changed when the server is reachable by others.
+\item Auto-restart is inert on these benches (Section~\ref{sec:live}) but should be switched off when measuring detection.
 \end{itemize}
 
 \section{Scope for Future Work}
@@ -48,7 +46,5 @@ Small teams running Docker Compose stacks that nobody wants to instrument can us
 \item A larger campaign on more real systems with real multi-service cascades, a public labelled data set, and edge evidence kept in the recordings so that its weighting can be measured.
 \item Real multi-service cascades to test learned propagation where it matters; promotion of learned directions and change-point alarms into the live system behind its operator switch.
 \item A language-model agent on top of the structured evidence (cause, evidence, runbook) to answer follow-up questions or draft a change, with the evidence as its only grounding, evaluated through a user study; any action it proposes would go through an approval gate.
-\item Support for Kubernetes through the same observation idea (node-level access to container sockets), and a scaling benchmark.
-\item Workload recordings from a production-like day (a daily wave, a release, a flash crowd) and a model of a fault that begins during a load change.
-\item Brownout detection on idle services, perhaps with active probing of the service.
+\item Brownout detection on idle services, perhaps with active probing; Kubernetes support through node-level access to container sockets; and workload recordings from a production-like day.
 \end{itemize}

@@ -33,7 +33,7 @@ def pngof(name):
             p = f'{R}/{d}/{base}{ext}'
             if os.path.exists(p):
                 dst = f'{IMG}/{base}.png'
-                if not os.path.exists(dst):
+                if not os.path.exists(dst) or os.path.getmtime(dst) < os.path.getmtime(p):   # redraw when the source figure changed
                     if ext == '.pdf':
                         subprocess.run(['pdftoppm', '-r', '170', '-png', '-singlefile', p, f'{IMG}/{base}'], check=True)
                     else:

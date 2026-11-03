@@ -3,6 +3,27 @@
 \label{ch:results}
 
 \section{Results}\label{sec:resultsmain}
+Five experiments produce the results of this chapter. Table~\ref{tab:experiments} says what each one is, how big it is and which question it answers; the subsections that follow name the experiment they use. Section~\ref{sec:verify} then sets the outcome against the objectives of Section~\ref{sec:objectives} and the requirements of Chapter~\ref{ch:system}, and Section~\ref{sec:inferences} states what can be inferred.
+
+\begin{table}[!htbp]
+\centering
+\caption{The experiments, their size and the question each one answers.}
+\label{tab:experiments}
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.8cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{ID} & \textbf{Experiment} & \textbf{Size} & \textbf{Question it answers}\\
+\midrule
+E1 & Blind fault campaigns on the two real systems, replayed offline & 2 systems, 217 min each, 62 faults of 7 classes & Does the system detect a fault and name its cause?\\
+E2 & Live Fault Lab campaigns, auto-restart on and off & 2 benches, 21 faults, 4 runs (84 faults) & Does it hold on live systems, and does auto-restart change the result?\\
+E3 & Held-out synthetic campaigns, scored once & 16 topologies, 178 faults (170 for tuning) & Are the differences larger than chance, and how do ranking, cascade and early warning behave?\\
+E4 & Fault-free recordings in which only the workload changes & 62 and 72 min, two benches each & Is a change of traffic mistaken for a fault?\\
+E5 & Cost timing on random call graphs & 10 to 320 services & Does a decision window fit inside the 5-second cycle?\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
 
 \subsection{A change of workload is not a fault: the ML correction}
 \label{sec:workloadres}
@@ -119,6 +140,7 @@ Cost, 10 / 320 services (ms) & -- & 8.9 / 296 & 4.0 / 119\\
 \end{table}
 
 \subsection{Detection and root cause}
+\label{sec:detres}
 Table~\ref{tab:main} compares the engines in one harness, now with the corrected ML engine included. On the real systems the hybrid and the ML engine name the true cause first for 71\% of all faults, against 63\% for the rule layer and 68\% for ranking by anomaly alone. The paired differences are smaller than in the first version of this report and no longer significant. Hybrid over rules is $+8.1$ points on the real systems (95\% CI $[-1.6, +17.7]$, $p = 0.117$) and $+5.6$ on the synthetic set ($[-0.6, +11.8]$, $p = 0.093$). Hybrid over the severity ranking is $+3.2$ and $+1.1$ points, and hybrid over the ML engine $0.0$ and $+0.6$. With 62 real faults, a difference below about ten points cannot be resolved. What the corrected engine does change is the false-alarm column. The ML engine alarms 2.3 times per fault-free hour on the real systems and 0.2 times on the synthetic set, the quietest row, and Section~\ref{sec:workloadres} shows that it stays silent when only the load moves. The hybrid raises more episodes (6.2 and 0.9) because the rule layer can also trigger it.
 
 The operating curves (Figure~\ref{fig:op}) explain why the comparison is delicate. The engines trade detection against false alarms along curves that nearly overlap. The hybrid and the ML engine sit on or near the upper envelope in both sets and stay above the rules at almost every false-alarm budget, so their advantage lies in a better operating point rather than a single threshold. By fault class, most of the gain over the rules comes from stop faults (16 of 16 against 9 of 16 on the real systems), which is the effect of the \texttt{docker stop} fact, and on the synthetic set from flap faults (12 of 12 against 2 of 12). A brownout, in which a service keeps running but responds slowly instead of failing outright, remains the hardest fault class on the real systems.
@@ -201,6 +223,7 @@ In the first version of the study, the rule layer's split of each deviation into
 \end{figure}
 
 \subsection{The cascade model}
+\label{sec:cascres}
 Figure~\ref{fig:cal} tests how well the system predicts which healthy service will fail next once the first failure has been seen. At the first alarm of each fault, the model gives every still-healthy service a probability of failing before the fault ends. The synthetic set holds 163 faults, 1\,289 predictions and 69 cascades. There, the learned propagation model reaches an AUROC of 0.841, a little above the 0.827 of the same noisy-OR with every edge fixed at 0.7. Its predictions are also better calibrated: the Brier score is 0.047 against 0.052 and the ECE 0.033 against 0.051, so predicted probabilities sit closer to the observed frequencies. The reliability curve is less certain at high predicted probabilities, where there are very few predictions. \emph{On the real systems the experiment cannot be done well:} only 10 of 535 predictions were followed by a cascade (56 faults), so the real-system comparison (AUROC 0.742 against 0.633, and 0.591 for the live mapper's own risk values) is not informative. Most real faults stayed within a single service, which the systems absorbed, so whether learned propagation helps on a real cascade remains untested.
 
 \begin{figure}[!htbp]
@@ -211,9 +234,11 @@ Figure~\ref{fig:cal} tests how well the system predicts which healthy service wi
 \end{figure}
 
 \subsection{Learned directions}
+\label{sec:dirsres}
 We measured how well the system works out the direction of each service-to-service relationship, that is, which service calls which, for observed pairs that are true calls. When service names are available, the name rule gets 21 of 31 real pairs right and leaves 10 undecided, while the learned rule gets 27 of 31 right and 4 wrong. When names are hidden, the name rule cannot decide any pair, but the learned rule is unchanged, because it relies on other signals. On the synthetic set with names hidden, the learned rule is correct for 198 of 204 pairs against 95 of 204 for the name rule. Better directions bring only a small change in root-cause ranking. With names available, the learned directions do \emph{not} beat the name rule (68\% against 71\% on the real systems, $-3.2$ points, not significant). With names hidden, they reach 68\% against 66\% for the name rule, still short of the 71\% obtained with the true graph. Learned directions are therefore a robustness mechanism, not an accuracy gain.
 
 \subsection{Early warning and fault diagnosis}
+\label{sec:earlyres}
 \paragraph{Early warning.} The system tries to flag a fault before the normal alarm by watching for recent changes that go beyond what the workload explains: the trend forecast fits a straight line to the recent deviations from what the load predicts. On the synthetic set it warned before the alarm for 13 of 178 faults, mostly memory leaks (7 of 18), plus 4 of 25 latency faults and 2 of 26 brownouts. The warnings came a median of 25\,s early, with about 0.8 false warning episodes per fault-free hour. The earlier version, which used the raw readings, warned for 16 faults and did better on brownouts (5 of 26). On the real systems it gave no early warning for any of the 62 faults, which all began abruptly, and raised 6.9 false warning episodes per hour. Early warning of gradual faults therefore remains the weakest part of the system.
 
 \paragraph{Fault type.} The system also tries to name the type of fault. Given the actual faulty service, the random forest names the type correctly for 99\% of the synthetic faults 60\,s after the alarm. Given the engine's own suspect, which may be wrong, accuracy drops to 79\%, because a wrong suspect is rarely typed correctly. On the real systems a simple hand-written decision list works better: 64\% on the suspect and 84\% on the actual faulty service. The learned models struggle because real faults behave differently from the synthetic ones they were trained on: real flaps are pause cycles, and real brownouts on idle services show none of the throttling seen in the simulator.
@@ -262,12 +287,76 @@ LedgerLine & off & 95\% & 40 [22, 61] & 70 [48, 85] & 3.9 & 3.1\\
 
 \textbf{Why there was no effect to find.} Auto-restart restarted no container of the bench under test; the one restart in each ``on'' run was of the \emph{other} bench's message bus, stopped by hand to keep one bench per run, an artefact of the setup. The benches set \texttt{restart: always}, so Docker brings a crashed container back within seconds; the mapper looks for dead containers only once per 180\,s discovery cycle, longer than the 20-second crash faults; and it skips containers that exited with code 0, which is how \texttt{docker stop} ends. A direct test that stopped \texttt{cart} and \texttt{payments} for 5 minutes each showed no difference either: they stayed down for 298 to 301\,s in both modes. On these benches auto-restart is therefore inert. It would matter on a host whose containers have no restart policy and exit with a failure code, which is untested, and switching it off for evaluation remains the safe default.
 
-\section{Analysis}
+\section{Objectives and Requirements Verified}
+\label{sec:verify}
+Table~\ref{tab:verify-obj} sets the results against the eight objectives of Section~\ref{sec:objectives}, and Table~\ref{tab:verify-req} against the functional and non-functional requirements of Chapter~\ref{ch:system}. A row is \emph{met} when the measure named for it reached a useful value, and \emph{partly met} when the direction is right but the evidence stops short; the last column says where it stops.
+
+\begin{table}[!htbp]
+\centering
+\caption{Objectives against results.}
+\label{tab:verify-obj}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.7cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.5cm}}
+\toprule
+\textbf{ID} & \textbf{What the results show} & \textbf{Verdict}\\
+\midrule
+O1 & Topologies of ShopFlow (13 services), LedgerLine (12) and a 27-container social network recovered over SSH with nothing installed; live 2D and 3D views (Chapter~\ref{ch:impl}, Figures~\ref{fig:ui-arch} to~\ref{fig:3d-all}) & Met\\
+O2 & Learned directions orient 27 of 31 real pairs, and 198 of 204 synthetic pairs with names hidden, where the name rule orients none of the real pairs and 95 of 204 (Section~\ref{sec:dirsres}). They do not raise root-cause accuracy when names exist & Met\\
+O3 & 90\% of real faults detected (95\% CI 82 to 97), 2.3 false-alarm episodes per hour, and 0\% of time in alarm when only the workload changes, against 23 to 52\% for the first model (Sections~\ref{sec:workloadres}, \ref{sec:detres}) & Met\\
+O4 & The true cause is named first for 71\% of real faults against 63\% for rules and 68\% for severity ranking, and every stopped service is named (16 of 16); but the paired gain over rules ($+8.1$ points, CI $-1.6$ to $+17.7$) is not significant & Partly met\\
+O5 & On 69 synthetic cascades learned edge probabilities calibrate better than fixed ones (ECE 0.033 against 0.051, AUROC 0.841 against 0.827). Real systems produced too few cascades to test this, and early warning reached only 13 of 178 synthetic and 0 of 62 real faults (Sections~\ref{sec:cascres}, \ref{sec:earlyres}) & Partly met\\
+O6 & Fault type correct for 99\% of synthetic faults given the true service and 79\% given the engine's suspect; on real faults a hand-written decision list reaches 84\% and 64\% (Section~\ref{sec:earlyres}) & Partly met\\
+O7 & The Detection engines page runs Rules, ML and Hybrid on the same readings (Figure~\ref{fig:ui-engines-alarm}), and Table~\ref{tab:threeway} compares their verdicts on the same recordings (Section~\ref{sec:threeway}) & Met\\
+O8 & 62 blind real, 84 live and 178 held-out synthetic faults, bootstrap intervals, paired tests, an ablation and an amplification study; negative results and two measurement bugs are reported (Sections~\ref{sec:resultsmain}, \ref{sec:live}) & Met\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Requirements against results (FR: functional, NFR: non-functional).}
+\label{tab:verify-req}
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.5cm}}
+\toprule
+\textbf{Requirement} & \textbf{Evidence} & \textbf{Verdict}\\
+\midrule
+FR1, FR2 Connect, collect & Five stacks monitored over SSH with nothing installed; eight signals per service every 5 s in every recording (217 min per system); recreated containers re-matched by Compose name (Section~\ref{sec:hostfindings}) & Verified\\
+FR3 Directions & Listening-port rule plus learned directions (27 of 31 real pairs, Section~\ref{sec:dirsres}) & Verified\\
+FR4 2D and 3D views & Figures~\ref{fig:ui-arch} to~\ref{fig:3d-all}: 2D pages, four 3D arrangements, a fault in 3D & Verified\\
+FR5, FR6 Detect, rank & 90\% detected, 0\% alarm time on workload-only recordings (Tables~\ref{tab:main}, \ref{tab:models}); 71\% caught and named, with an evidence breakdown (Figure~\ref{fig:ui-incident}) & Verified\\
+FR7, FR8 Next, type & Calibrated who-is-next on synthetic cascades; fault type 99\% and 79\% synthetic, 84\% and 64\% real; early warning weak (Sections~\ref{sec:cascres}, \ref{sec:earlyres}) & Partly\\
+FR9 Engine comparison & Detection engines page (Figure~\ref{fig:ui-engines-alarm}), Table~\ref{tab:threeway} & Verified\\
+FR10, FR11 Load, scoring & traffic-gen drove both benches for 217 min each; 62, 84 and 178 faults scored against ledgers the engines never read (Table~\ref{tab:experiments}) & Verified\\
+FR12 Host or mapper & \texttt{check-host} and \texttt{mapper-edges} located the host that could not answer \texttt{docker ps} (Section~\ref{sec:hostfindings}) & Verified\\
+NFR Non-intrusive, unsupervised & Nothing installed on any host, collection by SSH only (Figure~\ref{fig:arch}); no labels anywhere, synthetic settings tuned on a split kept apart from the scored one & Verified\\
+NFR Auditable, honest & Every score is shown with its parts (Figure~\ref{fig:ui-incident}); missing readings stay missing; negative results and measurement bugs are reported (Section~\ref{sec:inferences}) & Verified\\
+NFR Fast & 0.37 ms per service, about 5 ms on the benches and 119 ms for 320 services, against a 5 s cycle (Section~\ref{sec:cost}) & Verified\\
+NFR Safe to connect & Fixed command catalogue, validated inputs, loopback-only API; 15 of 15 attack checks pass (Figure~\ref{fig:proof-sec}) & Verified\\
+NFR Reproducible, portable & Scripts regenerate every number and 345 of 345 tests pass (Figure~\ref{fig:proof-tests}); run daily on macOS and Linux, Windows covered by unit tests only & Partly\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Analysis and Inferences}
+\label{sec:inferences}
 \textbf{What the evidence supports.} The first ML engine mistook a change of workload for a fault: on fault-free recordings it sat in alarm for 23 to 52\% of the time, and every workload-blind detector we tried did the same or worse (Section~\ref{sec:workloadres}). The load-aware model that replaced it stays quiet on both recordings and loses nothing on injected faults. Container facts carry more weight than any other component; the ablation costs 18 and 15 points when the \code{docker stop} fact goes. And learned propagation calibrates better than fixed edge probabilities on observed cascades (ECE 0.033 against 0.051, AUROC 0.841 against 0.827).
 
 \textbf{What did not work.} Several expected gains never appeared. The corrected engine is no more accurate than the first on injected faults. Hybrid over rules was significant in the first version ($+9.7$ points, $p = 0.032$) and is not now ($+8.1$, $p = 0.117$), so the improvement sits in robustness, not in the benchmark score. The random walk does not beat ranking by anomaly alone, learned directions do not beat the name rule when names exist, and onset-precedence re-ranking changed nothing. The subspace residual, the principled multivariate alternative, discriminates as well as the adopted model but raises more false alarms on the load steps and costs more. We report these because an operator gains more from a pipeline that states where it stops. The plain rule $z$-score remains a strong detector. The load-aware model earns its place by staying quiet under changing load and by catching faults the rules miss, not by separating faulted services better.
 
 \textbf{The measurement bugs.} Before we fixed the ledger reader, every engine scored against only part of the real faults (14 of 31 per system stayed hidden), and the outages of the hidden faults counted as false alarms. Every number in this report therefore uses all 62 faults, and a regression test guards the reader. A second bug in the replay (Section~\ref{sec:bug2}) deleted the idle stretches from the recordings. That bug explains why the benchmarks never exposed the first ML engine's failure; an operator found it on a live system. Both bugs flattered the engines.
+
+\textbf{Inferences.} The results support six conclusions, each tied to the evidence above.
+\begin{enumerate}
+\item \emph{Model the workload before anything else.} The per-service forest sat in alarm for 23 to 52\% of fault-free time and the load-aware model for 0\%, with no loss on injected faults.
+\item \emph{A fact is worth more than a score.} Removing the \code{docker stop} fact costs 18 points on the real systems and 15 on the synthetic set, more than any other component.
+\item \emph{Graph-aware ranking helps a little, and this sample cannot confirm it.} The hybrid gains $+8.1$ points over rules (CI $-1.6$ to $+17.7$) and the walk gains up to $+3.8$ over severity ranking (CI $-0.9$ to $+9.4$).
+\item \emph{Learning propagation is better than assuming it,} but only synthetic cascades could test it (ECE 0.033 against 0.051).
+\item \emph{Gradual faults and idle brownouts remain open:} 13 of 178 synthetic and 0 of 62 real faults were warned early, and no engine catches a brownout on an almost idle service.
+\item \emph{The method is cheap enough for small teams:} 0.37 ms per service per window, linear in the number of services, on one core with no GPU.
+\end{enumerate}
 
 \section{Discussion and Threats to Validity}
 \textbf{Construct validity.} The injector's ledger is the ground truth. It names the structural root cause and the services able to suffer. Whether a service visibly suffers depends on protections the ledger does not model, so cascade recall understates true propagation. The offline recordings keep no edge evidence, which leaves the evidence weighting of Section~\ref{sec:graph} unmeasured.
@@ -279,28 +368,7 @@ LedgerLine & off & 95\% & 40 [22, 61] & 70 [48, 85] & 3.9 & 3.1\\
 \textbf{Conclusion validity.} With 62 real faults, no difference below about ten points is resolvable, and overlapping faults make the intervals optimistic. The workload claims rest on four fault-free recordings of 62 and 72 minutes. The effect is large (0\% against 23 to 96\% of the time in alarm), but four recordings are few.
 
 \section{Comparison with Existing Approaches}
-The published methods in Table~\ref{tab:litreview} were not re-implemented on our recordings, so there is no head-to-head accuracy table against them. What is compared head to head are the baselines that those methods build on: the rule layer, ranking by anomaly alone (the severity ranking), the walk, and the ML engine in its two versions. Table~\ref{tab:vsexisting} sets the measured results beside the qualitative properties of Chapter~\ref{ch:lit}.
-
-\begin{table}[!htbp]
-\centering
-\caption{This project beside the approaches it builds on. Accuracy figures are caught-and-named on the 62 real faults.}
-\label{tab:vsexisting}
-\small
-\renewcommand{\arraystretch}{1.25}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}X}
-\toprule
-\textbf{Approach} & \textbf{C+N (real)} & \textbf{Notes}\\
-\midrule
-Rule layer (z-score) & 63\% & Fast, 9 false-alarm episodes per hour, 9\% alarm time\\
-Severity ranking (loudest service) & 68\% & Cannot fail when the cause is loudest; weakens as victims get louder\\
-Per-service Isolation Forest + walk (first version) & 69\% & 4.6 false alarms per hour; in alarm for 23 to 52\% of the time when only the load moves\\
-ML engine (load-aware model + walk) & 71\% & Fewest false alarms (2.3 per hour), 6\% alarm time; 0\% when only the load moves\\
-\textbf{Hybrid (this project)} & \textbf{71\%} & Paired $+8.1$ points over rules (not significant); names stops 16 of 16\\
-Learned fusion methods \cite{zhang2023diagfusion,sun2024deephunt,lee2023eadro} & not run & Need labelled failures and GPU; not auditable\\
-Trace-based rankers \cite{yu2021microrank} & not run & Need tracing in every service\\
-\bottomrule
-\end{tabularx}
-\end{table}
+The published methods in Table~\ref{tab:litreview} were not re-implemented on our recordings, so there is no head-to-head accuracy table against them. What is compared head to head are the baselines that those methods build on: the rule layer, ranking by anomaly alone (the severity ranking), the walk, and the ML engine in its two versions. Table~\ref{tab:approaches} sets the qualitative properties beside each other, and the measured results are those of Table~\ref{tab:main}: the rule layer names the cause first for 63\% of the real faults, ranking by severity for 68\%, the first ML engine for 69\%, the load-aware ML engine and the hybrid for 71\%.
 
 \section{Significance and Implications}
 An instrumentation-free tool can recover a usable call graph and a useful ranking, and for small teams that is the difference between having a diagnosis tool and not. Container facts are worth more than any statistical refinement: a stopped container is something one knows, and folding it into an anomaly score throws information away. And the right operating contract for an alarm is the one the operator experiences, which is why alarm time is reported beside false-alarm episodes.

@@ -18,7 +18,7 @@ Server & Express~5, \texttt{ws} for WebSocket, \texttt{ssh2} for SSH (no \texttt
 Dashboard & React~19, Vite~8, \texttt{@xyflow/react} for the 2D graph, Three.js with react-three-fiber for the 3D scene, Recharts, Framer Motion\\
 Persistence & JSON files under \texttt{server/data} (graph state, remote configuration, per-target connection events); metric ring buffers in memory\\
 Source size & About 18\,400 lines of TypeScript in the server and 17\,200 in the dashboard; 5\,400 in the evaluation tools; 2\,500 in the \texttt{v2} studies\\
-Tests & 339 automated tests in 19 suites, run with Node's built-in test runner\\
+Tests & 345 automated tests in 28 test files, run with Node's built-in test runner\\
 Version control & Git, with GitHub as the remote\\
 \bottomrule
 \end{tabularx}
@@ -48,7 +48,7 @@ The code reads the project's load and the slope of each signal on it: the median
 The ranking uses the personalised random walk of Section~\ref{sec:rca}. The ``stay'' weight lets the true source keep the walker: a service whose trouble nothing downstream explains collects the most time.
 
 \subsection{Learned propagation}
-The cascade model has two halves (Algorithm~\ref{alg:cascade}). While the system runs, it counts trials and successes per edge. When an incident is open, it spreads risk up the graph by noisy-OR from the suspected root.
+The cascade model has two halves (Section~\ref{sec:cascade}). While the system runs, it counts trials and successes per edge. When an incident is open, it spreads risk up the graph by noisy-OR from the suspected root.
 
 \subsection{Hybrid fusion and the three engines in parallel}
 The hybrid engine fuses rules and ML. The default detection mode is \texttt{or-strict}: the alarm value is the larger of the ML level and the rule score divided by 1.25. Every cycle the incident manager records each engine's verdict (alarm, peak against its own line, top five suspects), whichever engine is active, and keeps the last 90 peaks for the Detection engines page. Only the active engine opens and closes incidents.
@@ -60,7 +60,7 @@ The incident manager, once per target per cycle, runs the three engines' shared 
 The traffic controller starts and stops load through the traffic generator's HTTP API. Each application has a workflow file (a set of weighted user journeys with think times) and a set of profiles (baseline, moderate, heavy, stress, ramp) that fix the number of virtual users and their pace. An application without a file of its own gets a generic front-page workflow. Before that change, the server refused every project outside five named ones with ``no workflow defined''. ShopFlow and LedgerLine now have journeys taken from their own load generators: browsing the catalogue, filling a cart and checking out on ShopFlow; transfers, risk-profile lookups and statements on LedgerLine. Each transfer carries a fresh idempotency key, because a reused key makes the service replay its first answer and do no work. The profile also scales how long a virtual user waits between steps (by 1, 0.6, 0.6, 0.3 and 0.12 for baseline, moderate, ramp, heavy and stress), and the ramp-up always completes in about ten seconds. Previously 150 heavy users still sent only about seven requests per second, because each one paused for seconds between requests. The entry point is chosen by name first (a gateway, edge, front end, proxy or ingress) and only then by port order, so traffic reaches the front door and not a backend that happens to publish a lower port.
 
 \section{Algorithms}
-Algorithm~\ref{alg:window} is one decision window and Algorithm~\ref{alg:cascade} the learning and prediction step of the cascade model.
+Algorithm~\ref{alg:window} is one decision window, including the learning and prediction step of the cascade model.
 
 \begin{algorithm}[!htbp]
 \caption{One decision window of the diagnosis assistant}
@@ -79,22 +79,6 @@ Algorithm~\ref{alg:window} is one decision window and Algorithm~\ref{alg:cascade
 \end{algorithmic}
 \end{algorithm}
 
-\begin{algorithm}[!htbp]
-\caption{Learning propagation and predicting the next services}
-\label{alg:cascade}
-\begin{algorithmic}[1]
-\Require set of services newly abnormal $O$, set of abnormal services $A$, call graph
-\Ensure edge probabilities $\hat p$; risk $P(c)$ for healthy services
-\For{each open trial $(c, x)$}
-  \If{$c \in A$} record a success \ElsIf{the window of 12 steps ran out} record a failure \EndIf
-\EndFor
-\For{each $x \in O$ and each healthy caller $c$ of $x$} open the trial $(c,x)$ \EndFor
-\State $\hat p(c \leftarrow x) \gets (k + m\pi_0)/(n + m)$ for every edge
-\State for a suspected root $r$: $P(r) = 1$; sweep the callers upwards, $P(c) = 1 - \prod_{x \in C(c)} (1 - P(x)\hat p(c \leftarrow x))$
-\State drop services that are already abnormal; report the rest above the risk cut
-\end{algorithmic}
-\end{algorithm}
-
 \section{Application Programming Interfaces}
 The server exposes 64 REST endpoints and one WebSocket. The endpoints fall into ten areas: the graph (topology, node detail, metric history), targets (registered hosts, discovery), reliability (cascade risk, what-if failure, blast radius), incidents (list, evidence, propagation, timeline), engines (active engine, per-engine verdicts, the switch), traffic (start, stop, status, entry points), experiments, the optional ML sidecar, configuration (hosts, keys, reset) and ingest (push from the optional standalone collector). The WebSocket carries \texttt{graph-update} (nodes, edges, targets, every 5 seconds), \texttt{incident.updated}, \texttt{trace-events} (the live connection feed) and the embedded terminal's data, so the dashboard never polls for graph state.
 
@@ -104,35 +88,6 @@ A few environment variables configure the server: \texttt{PORT} (3001), \texttt{
 \end{sloppypar}
 
 A host is added in the dashboard with its address, SSH user, and key path. The configuration lands in \texttt{server/data/remote\_config.json}. Private keys never enter the repository, and \texttt{*.pem} is git-ignored as a backstop. \texttt{npm start} installs what is missing and starts the server and the dashboard, \texttt{npm run doctor} checks the machine, \texttt{npm run hosts} lists hosts and tests port 22, \texttt{npm run check-host} checks one host step by step (SSH, memory and disk, whether Docker and the application answer) and \texttt{npm run mapper-edges} prints what the mapper holds for a project, which separates a host problem from a mapper problem. \texttt{npm run preflight} prints GO or NO-GO for every project before a demonstration.
-
-\begin{table}[!htbp]
-\centering
-\caption{Engine parameters (defaults).}
-\label{tab:params}
-\small
-\renewcommand{\arraystretch}{1.2}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X}
-\toprule
-\textbf{Parameter} & \textbf{Value} & \textbf{Meaning}\\
-\midrule
-Training window & 120 readings & About ten minutes of normal behaviour\\
-Slow reference & 360 readings & Median that shifts are measured from (half an hour)\\
-Readings before judging & 30 & First baseline\\
-Baseline refresh & every 4 readings & Median and spread per signal and hypothesis\\
-Signal units $u_f$ & CPU 5, memory 1, network 2000, requests 0.1 & Below about one unit a change is noise\\
-Carrying signal & 0.4 above idle & A signal that says something about the load\\
-Slope prior / ridge weight & 1 (network, requests), 0.4 (CPU) / 60 & Load response before any load change has been seen\\
-Alarm line $z_{\mathrm{line}}$ & 4 robust spreads & Level 1; spread is the larger of MAD and the 90th-percentile distance\\
-Alarm level / persistence & 2 / 2 windows & Model condition of the hybrid alarm\\
-Rules alone trusted at & 1.25 $\times$ line & Rule condition of the hybrid alarm\\
-Drift & 24 or 360 readings & Mild shift accepted in two minutes; large one quarantined for thirty\\
-Walk restart / iterations & 0.15 / 60 & Random walk\\
-Propagation trial window & 12 windows & One minute\\
-Propagation prior & mean 0.5, weight 2 & Uninformative\\
-Forecast window / horizon / $R^2$ & 24 / 24 / 0.6 & Two minutes fitted, two minutes ahead\\
-\bottomrule
-\end{tabularx}
-\end{table}
 
 \section{Experimental Setup and Test Cases}
 The experiments run on the two benches of Section~\ref{sec:benches} (ShopFlow with 13 services and LedgerLine with 12, 217 minutes each, open-loop traffic, 62 blind faults), on a synthetic tuning split (16 campaigns, 170 faults, seed 1) and on a disjoint test split scored once (16 campaigns, 178 faults, seed 2). The collection period is 5 seconds, and Section~\ref{sec:evaldesign} gives the design. Intervals are 95\% percentile bootstrap, and engine contrasts use the paired bootstrap. Section~\ref{sec:testing} describes the test cases that hold the implementation.
@@ -146,7 +101,7 @@ The 2D view draws the dependency graph with a choice of arrangements (clusters, 
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=\textwidth]{ui_architecture.jpg}
+\includegraphics[width=0.86\textwidth]{ui_architecture.jpg}
 \caption{Architecture view: the dependency graph of the simulated shop, with arrangement and filter controls.}
 \label{fig:ui-arch}
 \end{figure}
@@ -156,7 +111,7 @@ When the alarm is raised, the page shows the most likely root cause, the confide
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=\textwidth]{ui_incident_active.png}
+\includegraphics[width=0.86\textwidth]{ui_incident_active.png}
 \caption{An active incident after \texttt{orders-db} was killed: root cause, cascade, ranking, evidence breakdown and next steps.}
 \label{fig:ui-incident}
 \end{figure}
@@ -168,7 +123,7 @@ Below the columns are six charts. One shows each engine's peak next to its alarm
 
 \begin{figure}[p]
 \centering
-\includegraphics[width=0.96\textwidth,height=0.82\textheight,keepaspectratio]{ui_engines_alarm.png}
+\includegraphics[width=0.74\textwidth,height=0.7\textheight,keepaspectratio]{ui_engines_alarm.png}
 \caption[The Detection engines page during a slow-payment fault]{The parallel view during a slow-payment fault. Rules blame \texttt{orders} (the louder victim); ML and Hybrid name \texttt{payment} and say which signal moved. Below: peak against the line, agreement strip, every service, source or victim, walk blame and one service's trail.}
 \label{fig:ui-engines-alarm}
 \end{figure}
@@ -237,14 +192,30 @@ Our system reaches remote hosts over SSH to monitor their containers, so it was 
 \item Load limits. Traffic comes from simulated virtual users. The traffic generator caps their number at a fixed ceiling and starts only when the traffic controller asks it to.
 \end{itemize}
 
+A later review against common web weaknesses (requests forged by another website, DNS rebinding, requests made by the server on a stranger's behalf, option injection into the \texttt{ssh} command line, prototype pollution through a project name, a weak default token and missing headers) led to further changes. The server listens on the loopback interface by default and, on every route except the token-protected ingest endpoint, refuses other machines, foreign web origins and forged \texttt{Host} headers. The WebSocket that carries the embedded terminal applies the same checks when the connection opens. Project names, hosts, users and key paths are validated before they reach an SSH command line, outbound probe addresses may not point at the cloud metadata service, SSH host keys are pinned on first use, wrong ingest tokens are rate-limited, and framing of the dashboard is denied. Figure~\ref{fig:proof-sec} is the output of a repeatable check (\texttt{npm run security-check}) that starts the real server and sends it fifteen requests, thirteen of them attacks; all fifteen end as intended.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{proof_security.png}
+\caption{Proof of the web hardening: \texttt{npm run security-check} starts the server and attacks it. Foreign origins, forged hosts, prototype keys, option-shaped hosts and metadata addresses are refused, while the dashboard and the collector still work.}
+\label{fig:proof-sec}
+\end{figure}
+
 \section{Testing and Validation}
 \label{sec:testing}
-The suite has 339 tests in 19 suites and runs in under a minute with \texttt{npm test}. They cover the layouts, risk and cascade, the load-aware model, the walk and fusion, end-to-end replay and scoring, the SSH and Docker parsers, socket direction, command sanitising and edge cases such as missing data and idle services. Three types of test matter most.
+The suite has 345 tests in 28 test files and runs in under a minute with \texttt{npm test}; Figure~\ref{fig:proof-tests} shows its output on the final code. They cover the layouts, risk and cascade, the load-aware model, the walk and fusion, end-to-end replay and scoring, the SSH and Docker parsers, socket direction, command sanitising and edge cases such as missing data and idle services. Three types of test matter most.
 \begin{enumerate}
 \item Purity tests check that the algorithm modules work in isolation: they never access the file system or the network. An algorithm that depends only on its input data can be tested repeatedly with the same result. A module that computes anomaly scores, for instance, must not read files or make network calls while it is being tested.
 \item Regression tests make sure that bugs found earlier do not return after the code changes. Two examples are the ledger-reader bug (Section~\ref{sec:bug}) and a bug in the tier layout. In plain terms, they keep working behaviour working while the system is developed further.
 \item Security tests make sure the system rejects unsafe inputs before any remote shell command is constructed.
 \end{enumerate}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{proof_tests.png}
+\caption{Proof that the implementation holds: the output of \texttt{npm test}. All 345 tests in the 28 test files pass, including the purity, regression and security tests described above.}
+\label{fig:proof-tests}
+\end{figure}
 
 \section{The Two Custom Benchmark Hosts: ShopFlow and LedgerLine}
 \label{sec:benches}
@@ -269,6 +240,15 @@ Monitoring & Prometheus, Grafana, Loki, Promtail; 25-panel dashboard & the same 
 \bottomrule
 \end{tabularx}
 \end{table}
+
+Figure~\ref{fig:bench} shows the same two hosts as Docker containers, which makes explicit what the mapper sees. Each host runs its application as one container per service (green) with the data stores in their own containers (gold), so ShopFlow is 8 service containers and 5 data containers, and LedgerLine 8 and 4. The monitoring stack (grey) is a separate Compose project: it is deliberately left out of the graph, and serves as an independent check on the same time axis.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{d_bench.pdf}
+\caption[The benchmark hosts as containers]{The two benchmark hosts as Docker containers. Green: application containers; gold: data containers; grey: the monitoring stack, which is not mapped. The Fault Lab and traffic-gen run beside each host and are not part of the graph. Colours as in Figure~\ref{fig:arch}.}
+\label{fig:bench}
+\end{figure}
 
 \subsection{Monitoring, traffic and the Fault Lab}
 \begin{itemize}
@@ -296,28 +276,5 @@ Monitoring & Prometheus, Grafana, Loki, Promtail; 25-panel dashboard & the same 
 \end{figure}
 
 \subsection{Scenarios with ground truth}
-Each scripted scenario introduces a particular failure, generates the load needed to trigger it and records the expected outcome in a \texttt{scenario.yaml} file. ShopFlow's scenarios are listed in Table~\ref{tab:scen-sf}. LedgerLine has seven more, covering resource exhaustion (a pool-starvation cycle between two healthy services and a month-end job that runs out of memory), a third-party outage behind a circuit breaker, database bottlenecks (a hot row and a connection budget), a hidden dependency and a baseline. Together they span cascading failure, retry storms, silent degradation and undocumented dependencies, the situations in which a root-cause tool is most likely to go wrong. The aim is to see whether the system names the true root cause under many different circumstances. The numerical results in this report come from the random fault campaigns described in Chapter~\ref{ch:method}.
+Each scripted scenario introduces a particular failure, generates the load needed to trigger it and records the expected outcome in a \texttt{scenario.yaml} file. ShopFlow has twelve scripted scenarios, one of them a baseline control. They are a missing database index, a cache sized for staging, an unbounded cache, a retry storm against a throttled third party, a rotated secret that one service still has wrong, a dependency that exists only in the code and one that is declared but never called, a noisy neighbour on a shared database, a container throttled to a quarter of a core, a poison message, and a renamed service still referenced by its old name. Each has a known root cause. LedgerLine has seven more, covering resource exhaustion (a pool-starvation cycle between two healthy services and a month-end job that runs out of memory), a third-party outage behind a circuit breaker, database bottlenecks (a hot row and a connection budget), a hidden dependency and a baseline. Together they span cascading failure, retry storms, silent degradation and undocumented dependencies, the situations in which a root-cause tool is most likely to go wrong. The aim is to see whether the system names the true root cause under many different circumstances. The numerical results in this report come from the random fault campaigns described in Chapter~\ref{ch:method}.
 
-\begin{table}[!htbp]
-\centering
-\caption{ShopFlow scenarios and their true root causes.}
-\label{tab:scen-sf}
-\footnotesize
-\renewcommand{\arraystretch}{1.15}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.4cm}}
-\toprule
-\textbf{Scenario} & \textbf{What happens} & \textbf{Root cause}\\
-\midrule
-sf-01-missing-index & Order history is fast in staging, melts the database in production & orders-db\\
-sf-02-cache-thrash & A cache sized for staging evicts itself in production & catalog-cache\\
-sf-03-unbounded-cache & Memory climbs for an hour, then the container is killed & cart\\
-sf-04-retry-storm & A third party throttles; our own retries make it ten times worse & psp-sandbox\\
-sf-05-secret-rotation & A rotated database password; one service still has the old one & orders\\
-sf-06/07 & A dependency that exists only in the code; a declared one nobody calls & none\\
-sf-08-noisy-neighbor & A reporting job on the shared database slows checkout & catalog-db\\
-sf-09-cpu-throttle & Slow but healthy: a container throttled at a quarter of a core & catalog\\
-sf-10-poison-message & One un-processable message stops every confirmation e-mail & notifier\\
-sf-11-wrong-hostname & A renamed service still referenced by its old name & none\\
-\bottomrule
-\end{tabularx}
-\end{table}

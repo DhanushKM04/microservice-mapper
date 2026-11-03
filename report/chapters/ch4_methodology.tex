@@ -63,7 +63,7 @@ The experiments followed a sequence that collects observations under controlled 
 \end{enumerate}
 
 \section{The Models}
-This section describes the models of the pipeline, starting with the dependency graph and the call directions on which the detection, ranking and cascade stages depend.
+This section describes the models of the pipeline, starting with the dependency graph and the call directions on which the detection, ranking and cascade stages depend. Section~\ref{sec:datashapes} at the end of this section summarises the shape of the data they work on.
 
 \subsection{The evidence-weighted graph}
 \label{sec:graph}
@@ -185,30 +185,49 @@ Services above a risk cut are reported as likely next, and $\sum_c P(c)$ estimat
 \subsection{Early warning, change points and fault typing}
 Early warning works per rising-only feature. A least-squares line is fitted to the load-aware residual $z$ over the last two minutes and projected two minutes ahead; if its fit is good enough ($R^2 \ge 0.6$) and it reaches the alarm level, the service is flagged before it gets there. Page--Hinkley change-point detection \cite{page1954cusum} runs online on the raw metrics and can raise the alarm before the model's own line is crossed. When the alarm fires, a random forest \cite{breiman2001rf} receives 35 features of the top suspect's telemetry and names the fault type (crash, stop, pause, crash-loop, flap, memory, brownout, latency, partition). The features include container-state history, exit code, the number of separate outages, memory slope, the change in CPU and throttling, latency and error ratios against a pre-fault baseline, network drop and the number of anomalous callers. Each type comes with a short runbook of two to four concrete checks. This layer affects neither detection nor ranking.
 
-\section{Error Sources and Mitigation}
+\subsection{Data objects, shapes and operations}
+\label{sec:datashapes}
+This subsection gathers in one place what the numbers in the models above look like and what each operation does to them. Three words are used throughout. A \emph{reading} is the eight numbers that one service reports in one five-second cycle (CPU, memory, CPU throttling, network in, network out, request rate, error share and 95th-percentile latency), so it is a $1\times 8$ row, with the container state beside it. A \emph{window} stacks readings over time: 120 accepted readings of one service form a $120\times 8$ matrix with one row per cycle and one column per signal, and the slow reference stacks 360 readings in the same way. A project-level object has one row per service: with $N$ services the deviations $z$ form an $N\times 8$ matrix and the levels an $N\times 1$ vector.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.84\textwidth]{d_datamatrix.pdf}
+\caption[Data objects and their dimensions]{Data objects, their dimensions and the operations between them. Row A follows one reading to a service level; row B shows the objects built on the call graph. Colours as in Figure~\ref{fig:arch}.}
+\label{fig:datashapes}
+\end{figure}
+
+Figure~\ref{fig:datashapes} follows the data through the pipeline and Table~\ref{tab:shapes} lists every operation with its input shape, its output shape and the kind of change it makes. Only four kinds of change occur. Some operations keep the shape and change the values (the log transform and the shift $x - r$ rescale numbers but leave the matrix as it is). Some make rows collapse (the median over 360 rows leaves one row, and the load factor is a median over the carrying signals of several services, which leaves a single number). One makes columns collapse (the level is the largest of the eight signals divided by four, so $N\times 8$ becomes $N\times 1$). And some add a new axis: the graph relates services to each other in an $N\times N$ object, and the random walk multiplies it by an $N\times 1$ vector sixty times. Missing readings stay missing: the medians and spreads skip them, so a matrix may have holes but never invented values. As a worked example, ShopFlow has $N = 13$ services: the window is $13\times 120\times 8 = 12\,480$ numbers, the slow reference $13\times 360\times 8 = 37\,440$ and the graph $13\times 13 = 169$ cells, so one decision window touches about 50\,000 numbers and takes about 5\,ms on one core. The history kept per service is a ring buffer of 720 readings, one hour at five seconds.
+
 \begin{table}[!htbp]
 \centering
-\caption{Error sources and how each is handled.}
-\label{tab:errors}
-\small
-\renewcommand{\arraystretch}{1.2}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}X}
+\caption{Each operation, the shapes it works on, and the kind of change it makes ($N$ services, 8 signals, $E$ edges).}
+\label{tab:shapes}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X}
 \toprule
-\textbf{Source of error} & \textbf{Mitigation}\\
+\textbf{Operation} & \textbf{Input shape} & \textbf{Output shape} & \textbf{Kind of change}\\
 \midrule
-A socket is seen from both ends & Orient by the side that holds the listening port; fall back to the ephemeral-port range; mark unresolved pairs with lower confidence\\
-Short-lived connections between samples & Count recently closed sockets (TIME\_WAIT) as well as established ones\\
-A stopped container exits with code 0 & Treat ``was running, now exited'' as stopped\\
-A crash loop looks healthy between kills & Two outages within three minutes mark a crash loop\\
-Services differ by orders of magnitude & Per-service baselines; robust median and MAD\\
-A fault becoming the baseline & Train only on readings below the alarm line; quarantine large shifts for thirty minutes\\
-Restarts lower memory and CPU & One-sided features: only increases count as the service's own fault\\
-A loaded host answers slowly & Command timeouts sized for a loaded host; the check tool reports a host that cannot answer\\
-Optimistic evaluation & Event-level scoring; held-out synthetic split scored once; bootstrap and paired tests; negative results reported\\
-Ledger parsing & A regression test after a bug that hid half of the real faults (Section~\ref{sec:bug})\\
+Collect a reading & Docker text, socket table & $x$: $1\times 8$ + state, per service & Text becomes numbers\\
+Log scale $\log(v+u)$ & $1\times 8$ & $1\times 8$ & Same shape, new values (ratios, not differences)\\
+Gate and stack & readings below level 1 & window $120\times 8$; slow $360\times 8$ & New axis: time\\
+Reference $r$ & $360\times 8$ & $1\times 8$ & Rows collapse (median)\\
+Shift $d = x - r$ & $120\times 8$ & $120\times 8$ & Same shape, new values\\
+Load factor $L$ & carrying signals of two or more services & one number per time step & Rows and columns collapse (median)\\
+Slopes $b$ & shifts $d$, load factor $L$ & $1\times 8$ & Many rows give one slope per signal (ridge)\\
+Deviation $z$ & $1\times 8$ per service, $L$, $b$, baselines & $N\times 8$ & Services stacked\\
+Level & $N\times 8$ & $N\times 1$ & Columns collapse (largest signal over 4)\\
+Graph weights $W$ & socket rows, Compose file & $N\times N$, $E$ non-zero & New axis: service by service\\
+Transition $T$ & $W$ ($N\times N$), levels ($N\times 1$) & $N\times N$, rows sum to 1 & Same shape, new values (normalised)\\
+Random walk & $T$ ($N\times N$), restart ($N\times 1$) & share $\pi$: $N\times 1$ & Repeated product, 60 steps\\
+Cascade risk & $\hat p$ ($E$ values), suspected root & $P$: $N\times 1$ & Spreads along edges (noisy-OR)\\
+Fault features & telemetry of the top suspect & $35\times 1$ & A time series becomes 35 numbers\\
 \bottomrule
 \end{tabularx}
 \end{table}
+
+\section{Error Sources and Mitigation}
+Each source of error is handled where it arises: a socket seen from both ends is oriented by its listening port (Section~\ref{sec:graph}); short-lived connections are kept by counting recently closed sockets; a stopped container that exits with code 0 and a crash loop that looks healthy between kills become container facts (Section~\ref{sec:forest}); services that differ by orders of magnitude get per-service baselines with a robust median and MAD; a fault cannot become the baseline because only readings below the alarm line are learned from; restarts that lower memory and CPU are ignored by counting increases only; a loaded host that answers slowly gets timeouts sized for it; and optimistic evaluation is countered by event-level scoring, a held-out split scored once, bootstrap and paired tests, and by reporting negative results and the ledger bug of Section~\ref{sec:bug}.
 
 \section{Data Processing and Analysis}
 A missing reading stays missing and is never filled in. For every window, a recorded trace holds the readings, the container facts and the inputs to the engines, so each engine can be replayed with identical results. The first five minutes of each run are warm-up and are left out of the false-alarm and ROC \cite{fawcett2006roc} counts. All intervals are 95\% percentile bootstrap intervals taken over faults \cite{efron1979bootstrap,efron1993introduction}. Comparisons between engines are \emph{paired} bootstrap differences over the same faults with two-sided $p$ values, in line with the paired designs used for comparing classifiers \cite{demsar2006statistical}, and seed-averaged results are means over seeds. Overlapping faults within a run are not independent, so intervals are, if anything, optimistic. With 62 real faults, no difference below about 8 points is resolvable, and we claim none below that.
