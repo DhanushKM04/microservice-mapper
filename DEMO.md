@@ -14,7 +14,7 @@ Everything here was rehearsed against the four real hosts on 2026-10-23. The tim
    npm run hosts -- set ledgerline     <ip>
    ```
 
-   `npm run hosts` (no arguments) lists every host and whether its ssh port answers. All four use `~/Downloads/sock-shop-key.pem`, user `ubuntu`.
+   `npm run hosts` (no arguments) lists every host and whether its ssh port answers. Death Star, OpenTelemetry and ShopFlow use `~/Downloads/sock-shop-key.pem`; the rebuilt Ledgerline host uses `~/Downloads/ledgerline.pem` (user `ubuntu` everywhere). To build a bench host from a bare instance (stack, Grafana, FaultLab, calm traffic, mapper registration): `npm run bench-setup -- ledgerline <ip> ~/Downloads/ledgerline.pem`.
 3. Start the mapper: `npm run dev`. Open http://localhost:5173.
 4. Run the check: `npm run preflight`. It must print **GO**. Every line that says `FIX` has the one thing to do next to it.
    Wait about a minute after (re)starting the server before you read it; discovery needs that long.
