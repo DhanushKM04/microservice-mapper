@@ -84,8 +84,8 @@ $SUDO systemctl restart mapper traffic-gen mapper-self nginx
 $SUDO systemctl enable nginx
 
 echo "== waiting for the server"
-for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3001/auth/me >/dev/null 2>&1 && break; sleep 2; done
-curl -fsS -o /dev/null -w "server answers: HTTP %{http_code}\n" http://127.0.0.1:3001/auth/me || echo "server did not answer: journalctl -u mapper -n 50"
+for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3001/login >/dev/null 2>&1 && break; sleep 2; done
+curl -fsS -o /dev/null -w "server answers: HTTP %{http_code}\n" http://127.0.0.1:3001/login || echo "server did not answer: journalctl -u mapper -n 50"
 
 cat <<DONE
 

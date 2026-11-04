@@ -76,8 +76,8 @@ JSON
 echo "== build and start (the first build takes a few minutes)"
 $DC up -d --build
 echo "== waiting for the server"
-for i in $(seq 1 60); do $SUDO docker exec mapper-server curl -fs http://127.0.0.1:3001/auth/me >/dev/null 2>&1 && break; sleep 3; done
-$SUDO docker exec mapper-server curl -fs -o /dev/null -w "server answers: HTTP %{http_code}\n" http://127.0.0.1:3001/auth/me || echo "not answering: sudo docker logs mapper-server"
+for i in $(seq 1 60); do $SUDO docker exec mapper-server curl -fs http://127.0.0.1:3001/login >/dev/null 2>&1 && break; sleep 3; done
+$SUDO docker exec mapper-server curl -fs -o /dev/null -w "server answers: HTTP %{http_code}\n" http://127.0.0.1:3001/login || echo "not answering: sudo docker logs mapper-server"
 
 cat <<DONE
 
