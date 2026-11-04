@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -31,6 +31,43 @@ function heightFor(kind: CalloutKind | 'selected', pinned: boolean): number {
   return (kind === 'selected' ? 5.9 : 5.5) * UNIT_SCALE;
 }
 
+/**
+ * Lets a tag or card be dragged away from the service it hangs over, so it stops covering other services. The offset is
+ * kept per service (a card forgets it when another service is selected) and double-click puts it back. A press that moves
+ * less than a few pixels still counts as a click.
+ */
+function useDrag(resetKey: string) {
+  const [state, setState] = useState({ key: resetKey, x: 0, y: 0 });
+  const off = state.key === resetKey ? state : { key: resetKey, x: 0, y: 0 };
+  const drag = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const justDragged = useRef(false);
+  const bind = {
+    onPointerDown: (e: RPointerEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { sx: e.clientX, sy: e.clientY, ox: off.x, oy: off.y, moved: false };
+    },
+    onPointerMove: (e: RPointerEvent<HTMLElement>) => {
+      const d = drag.current;
+      if (!d) return;
+      const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+      if (!d.moved && Math.hypot(dx, dy) < 4) return;
+      d.moved = true;
+      setState({ key: resetKey, x: d.ox + dx, y: d.oy + dy });
+    },
+    onPointerUp: (e: RPointerEvent<HTMLElement>) => {
+      justDragged.current = !!drag.current?.moved;
+      drag.current = null;
+      try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+    },
+    onDoubleClick: () => setState({ key: resetKey, x: 0, y: 0 }),
+  };
+  /** True once for the click that ends a drag, so dragging a callout does not also select it. */
+  const consumeDrag = () => { const v = justDragged.current; justDragged.current = false; return v; };
+  return { x: off.x, y: off.y, moved: off.x !== 0 || off.y !== 0, bind, consumeDrag };
+}
+
 /** Keeps its children over a node as the node eases between layouts. */
 function Anchor({ id, live, height, children }: { id: string; live: PositionMap; height: number; children: ReactNode }) {
   const ref = useRef<THREE.Group>(null);
@@ -56,36 +93,43 @@ function Anchor({ id, live, height, children }: { id: string; live: PositionMap;
 export function Callouts({ items, live, onSelect }: { items: CalloutItem[]; live: PositionMap; onSelect: (id: string) => void }) {
   return (
     <>
-      {items.map((item) => {
-        const k = KIND[item.kind];
-        const Icon = k.icon;
-        return (
-          <Anchor key={item.id} id={item.id} live={live} height={heightFor(item.kind, item.kind === 'critical' || item.kind === 'anomaly')}>
-            <Html zIndexRange={[5, 0]} pointerEvents="none">
-              <div
-                className="scene-callout"
-                style={{
-                  pointerEvents: 'auto',
-                  borderColor: `${k.color}55`,
-                  boxShadow: `0 10px 30px rgba(0,0,0,0.65), 0 0 0 1px rgba(255,255,255,0.06), 0 0 10px ${k.color}25`,
-                  borderLeft: `3px solid ${k.color}`,
-                }}
-                onClick={() => onSelect(item.id)}
-                title="Select this service"
-              >
-                <span className="scene-callout-icon" style={{ background: k.color, boxShadow: `0 2px 6px rgba(0,0,0,0.4), 0 0 8px ${k.color}77` }}>
-                  <Icon size={13} strokeWidth={2.4} />
-                </span>
-                <div>
-                  <div className="scene-callout-title">{item.title}</div>
-                  <div className="scene-callout-sub">{item.sub}</div>
-                </div>
-              </div>
-            </Html>
-          </Anchor>
-        );
-      })}
+      {items.map((item) => <CalloutTag key={item.id} item={item} live={live} onSelect={onSelect} />)}
     </>
+  );
+}
+
+function CalloutTag({ item, live, onSelect }: { item: CalloutItem; live: PositionMap; onSelect: (id: string) => void }) {
+  const k = KIND[item.kind];
+  const Icon = k.icon;
+  const d = useDrag(item.id);
+  return (
+    <Anchor id={item.id} live={live} height={heightFor(item.kind, item.kind === 'critical' || item.kind === 'anomaly')}>
+      <Html zIndexRange={[5, 0]} pointerEvents="none">
+        <div style={{ transform: `translate(${d.x}px, ${d.y}px)` }}>
+          <div
+            className="scene-callout"
+            style={{
+              pointerEvents: 'auto',
+              touchAction: 'none',
+              borderColor: `${k.color}55`,
+              boxShadow: `0 10px 30px rgba(0,0,0,0.65), 0 0 0 1px rgba(255,255,255,0.06), 0 0 10px ${k.color}25`,
+              borderLeft: `3px solid ${k.color}`,
+            }}
+            {...d.bind}
+            onClick={() => { if (!d.consumeDrag()) onSelect(item.id); }}
+            title="Click to select, drag to move, double-click to put it back"
+          >
+            <span className="scene-callout-icon" style={{ background: k.color, boxShadow: `0 2px 6px rgba(0,0,0,0.4), 0 0 8px ${k.color}77` }}>
+              <Icon size={13} strokeWidth={2.4} />
+            </span>
+            <div>
+              <div className="scene-callout-title">{item.title}</div>
+              <div className="scene-callout-sub">{item.sub}</div>
+            </div>
+          </div>
+        </div>
+      </Html>
+    </Anchor>
   );
 }
 
@@ -126,13 +170,21 @@ export function SelectedCard({ node, live, pinned }: { node: ServiceNode; live: 
   const statusColor = STATUS_LIGHT[node.status] ?? STATUS_LIGHT.unknown;
   const pColor = p === null ? '#5c5c5e' : p >= 0.7 ? '#ef5f67' : p >= 0.4 ? '#e8a33d' : '#3ecf8e';
   const barColor = (v: number) => (v > 80 ? '#ef5f67' : v > 60 ? '#e8a33d' : '#3ecf8e');
+  const d = useDrag(node.id);
 
   return (
     <Anchor id={node.id} live={live} height={heightFor('selected', pinned)}>
       <Html zIndexRange={[6, 0]} pointerEvents="none">
+       <div style={{ transform: `translate(${d.x}px, ${d.y}px)` }}>
         <div
           className="scene-card"
+          title="Drag to move this card, double-click to put it back"
+          {...d.bind}
           style={{
+            pointerEvents: 'auto',
+            touchAction: 'none',
+            cursor: 'grab',
+            userSelect: 'none',
             borderTopColor: `${statusColor}66`,
             boxShadow: `0 2px 0 rgba(255,255,255,0.05) inset, 0 20px 48px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.06), 0 0 16px ${statusColor}28`,
           }}
@@ -174,6 +226,7 @@ export function SelectedCard({ node, live, pinned }: { node: ServiceNode; live: 
             <Ring value={p ?? 0} color={pColor} />
           </div>
         </div>
+       </div>
       </Html>
     </Anchor>
   );
