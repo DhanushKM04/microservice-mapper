@@ -10,8 +10,8 @@ free_disk() {   # make room before a build, and refuse to build on a full disk
   npm cache clean --force >/dev/null 2>&1 || true
   local avail; avail=$(df -Pm "$APP_DIR" | awk 'NR==2 {print $4}')
   echo "disk: ${avail} MB free"
-  if [ "$avail" -lt 700 ]; then
-    echo "ERROR: under 700 MB free. Enlarge the EBS volume (EC2 -> Volumes -> Modify volume -> 20 GB), then:"
+  if [ "$avail" -lt 400 ]; then
+    echo "ERROR: under 400 MB free. Enlarge the EBS volume (EC2 -> Volumes -> Modify volume -> 20 GB), then:"
     echo "       sudo growpart /dev/nvme0n1 1 && sudo resize2fs /dev/nvme0n1p1"
     return 1
   fi

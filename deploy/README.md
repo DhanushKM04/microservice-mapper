@@ -95,7 +95,7 @@ From then on, every update is:
 ```bash
 cd ~/microservice-mapper && bash deploy/update.sh      # add MAPPER_PASSWORD=... to change the sign-in password
 ```
-`update.sh` frees disk space (and stops if under 700 MB is free), pulls the latest code, rebuilds, restarts, and runs `bash deploy/check.sh`,
+`update.sh` frees disk space (and stops if under 400 MB is free), pulls the latest code, rebuilds, restarts, and runs `bash deploy/check.sh`,
 a self-test that reports services, sign-in, the public ports, disk, bench keys and bench reachability as ok / FAIL lines. Run `bash deploy/check.sh` alone any time.
 Without a checkout you can still push code from your Mac with rsync (see the earlier steps).
 
