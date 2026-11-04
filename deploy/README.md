@@ -54,7 +54,9 @@ sudo nano /etc/mapper.env && sudo systemctl restart mapper   # change MAPPER_AUT
 ```
 Data (hosts, history) lives in `server/data` and survives restarts. Back it up before terminating the instance.
 
-## Docker mode: the mapper maps itself (recommended)
+## Docker mode (alternative): the mapper maps itself through SSH
+The systemd install above already shows the mapper in the mapper: its `mapper-self` collector posts nginx, sign-in, the server and the traffic generator as a project called `mapper`, with no Docker needed. The Docker mode below does the same with real containers.
+
 `bash deploy/docker/install.sh` runs the mapper as two containers, `mapper-server` (server, traffic generator, ML) and
 `mapper-web` (nginx), and registers the host as a target called "Microservice Mapper (this host)". Open it in the
 dashboard and you see the mapper's own containers, their resource use and the nginx → server edge, with the same
