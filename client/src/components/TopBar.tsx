@@ -153,7 +153,7 @@ export function TopBar({ status, targets, isConnected, lastUpdate, selectedProje
             <Settings2 size={16} strokeWidth={1.75} />
           </button>
         )}
-        {deployed && <span title="The commit this server is running (matches git)" style={{ fontSize: 11, lineHeight: '18px', color: 'var(--color-text-dim)', fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono, ui-monospace, monospace)', padding: '0 7px', border: '1px solid var(--color-border)', borderRadius: 6, userSelect: 'none', WebkitUserSelect: 'none', cursor: 'default', whiteSpace: 'nowrap' }}>{deployed}</span>}
+        {deployed && <span title={`This server is running commit ${deployed}`} style={{ fontSize: 11, color: 'var(--color-text-dim)', opacity: 0.7, fontVariantNumeric: 'tabular-nums', userSelect: 'none', WebkitUserSelect: 'none', cursor: 'default', whiteSpace: 'nowrap', padding: '0 4px' }}>v{deployed}</span>}
         {signedInAs && (
           <button className="mm-icon-btn" onClick={signOut} title={`Sign out (${signedInAs})`} aria-label="Sign out">
             <LogOut size={16} strokeWidth={1.75} />
