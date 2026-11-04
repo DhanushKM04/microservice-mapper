@@ -1,0 +1,15 @@
+[Unit]
+Description=Microservice Mapper traffic generator
+After=network.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__APP_DIR__/traffic-gen
+EnvironmentFile=/etc/mapper.env
+ExecStart=/usr/bin/env node server.js
+Restart=always
+RestartSec=3
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=Microservice Mapper server
+After=network.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__APP_DIR__/server
+EnvironmentFile=/etc/mapper.env
+ExecStart=/usr/bin/env node node_modules/tsx/dist/cli.mjs index.ts
+Restart=always
+RestartSec=3
+MemoryMax=700M
+
+[Install]
+WantedBy=multi-user.target

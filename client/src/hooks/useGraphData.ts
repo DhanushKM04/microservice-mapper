@@ -139,7 +139,7 @@ export function useGraphData(): UseGraphDataReturn {
   };
 
   const connectWs = useCallback(() => {
-    const ws = new WebSocket(`ws://${window.location.host}/ws`);
+    const ws = new WebSocket(`${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws`);
     wsRef.current = ws;
 
     ws.onopen = () => {
