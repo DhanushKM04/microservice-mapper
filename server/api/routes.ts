@@ -22,6 +22,7 @@ import { RULES_LINE } from '../algorithms/detection/scoring.js';
 import { tailCsvLines, readCsvHeader, fieldAt } from '../util/tailCsv.js';
 import { config } from '../config.js';
 import { Consoles } from '../labs/Consoles.js';
+import { looksLikePrivateKey, saveTempKey, removeTempKey, listTempKeys } from '../util/tempKeys.js';
 import { assertSafeOutboundUrl, isLoopback, isSafeHost, isSafeKeyPath, isSafeTargetId, isSafeUser, rateLimit, tokenEquals } from '../util/security.js';
 
 /**
@@ -1273,6 +1274,16 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
       res.status(500).json({ error: 'Failed to read config' });
     }
   });
+
+  // Temporary key upload: the person picks the .pem on their own computer; it lives on this server for a limited time only.
+  router.post('/config/remote/key', (req, res) => {
+    const { key, name } = req.body ?? {};
+    if (!looksLikePrivateKey(key)) return res.status(400).json({ error: 'That does not look like a private key (.pem). Choose the file you use with ssh -i.' });
+    const saved = saveTempKey(key, typeof name === 'string' ? name : 'key.pem');
+    res.json(saved);
+  });
+  router.get('/config/remote/key', (_req, res) => { res.json(listTempKeys()); });
+  router.delete('/config/remote/key/:id', (req, res) => { res.json({ removed: removeTempKey(req.params.id) }); });
 
   router.post('/config/remote', (req, res) => {
     try {

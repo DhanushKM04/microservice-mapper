@@ -14,6 +14,21 @@ export function RemoteConfigPanel({ onClose, editTargetId, onDiscoveryStart }: R
   const [sshKeyPath, setSshKeyPath] = useState<string>('~/Downloads/sock-shop-key.pem');
   const [statusMsg, setStatusMsg] = useState<{ text: string, type: 'success' | 'error' | '' }>({ text: '', type: '' });
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [keyNote, setKeyNote] = useState<string>('');
+
+  // The .pem stays on the person's own computer until they choose it here; the server keeps a temporary copy and deletes it.
+  const uploadKey = async (file: File | undefined) => {
+    if (!file) return;
+    setKeyNote('Uploading…');
+    try {
+      const key = await file.text();
+      const r = await fetch('/api/config/remote/key', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, name: file.name }) });
+      const j = await r.json();
+      if (!r.ok) { setKeyNote(j.error || 'Upload failed'); return; }
+      setSshKeyPath(j.path);
+      setKeyNote(`${file.name} uploaded. The server deletes it at ${new Date(j.expires).toLocaleString()}, or when it restarts.`);
+    } catch { setKeyNote('Could not read that file.'); }
+  };
 
   useEffect(() => {
     if (editTargetId) {
@@ -206,6 +221,11 @@ export function RemoteConfigPanel({ onClose, editTargetId, onDiscoveryStart }: R
               value={sshKeyPath}
               onChange={e => setSshKeyPath(e.target.value)}
             />
+            <label style={{ display: 'inline-block', marginTop: '8px', fontSize: '12px', color: 'var(--color-accent, #8ab4ff)', cursor: 'pointer' }}>
+              Or upload the .pem from your computer (temporary)
+              <input type="file" accept=".pem,.key,application/x-pem-file" style={{ display: 'none' }} onChange={e => { void uploadKey(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            {keyNote && <div style={{ fontSize: '11.5px', color: 'var(--color-text-dim)', marginTop: '4px', lineHeight: 1.4 }}>{keyNote}</div>}
           </div>
         </div>
 

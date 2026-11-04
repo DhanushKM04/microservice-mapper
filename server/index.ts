@@ -8,6 +8,7 @@ import path from 'path';
 import { config } from './config.js';
 import { createRouter } from './api/routes.js';
 import { mountAuth, requireSession } from './util/auth.js';
+import { wipeTempKeys } from './util/tempKeys.js';
 import { apiGuard, originAllowed, rateLimit, securityHeaders, allowRemote } from './util/security.js';
 import { WebSocketManager } from './api/websocket.js';
 import { GraphStore } from './graph/GraphStore.js';
@@ -70,6 +71,7 @@ async function assertPortFree(port: number): Promise<void> {
 async function main() {
   // REMOVED: clearRuntimeState(); // STOPPED clearing data on every boot to preserve target configs and telemetry
 
+  wipeTempKeys();
   await assertPortFree(Number(config.PORT));
 
   const app = express();
