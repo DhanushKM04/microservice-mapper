@@ -3,6 +3,7 @@
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 $SUDO mkdir -p /var/www/html
+$SUDO cp "$APP_DIR/client/public/updating.html" /var/www/html/updating.html
 sed "s#__APP_DIR__#${APP_DIR}#g" "$APP_DIR/deploy/nginx-locations.conf" | $SUDO tee /etc/nginx/mapper-locations.conf >/dev/null
 DOMAIN="$(cat /etc/mapper-domain 2>/dev/null || true)"
 {

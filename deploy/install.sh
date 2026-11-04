@@ -34,7 +34,9 @@ echo "== dependencies and build"
 cd "$APP_DIR"
 export NODE_OPTIONS="--max-old-space-size=768"
 npm run install:all
-npm run build                               # client/dist, served by nginx
+# Build beside the live folder and swap it in only when the build worked, so a failed or slow build never leaves nginx with no dashboard.
+(cd client && rm -rf dist-new && npx tsc -b && npx vite build --outDir dist-new --emptyOutDir)
+rm -rf client/dist-old; [ -d client/dist ] && mv client/dist client/dist-old; mv client/dist-new client/dist; rm -rf client/dist-old
 python3 -m venv "$APP_DIR/.venv"
 "$APP_DIR/.venv/bin/pip" install --quiet -r ml/requirements.txt
 mkdir -p "$APP_DIR/server/data"

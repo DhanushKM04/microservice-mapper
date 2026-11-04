@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, AlertTriangle, Boxes, Gauge, MoreHorizontal, RefreshCw, Search, ShieldAlert, X } from 'lucide-react';
 import { useGraphData } from '../hooks/useGraphData';
 import type { DependencyEdge, Incident, ServiceNode } from '../types';
+import { InstallApp } from '../components/InstallApp';
 import './mobile.css';
 
 /**
@@ -196,25 +197,8 @@ function IncidentCard({ i, nameOf, full }: { i: Incident; nameOf: (id: string) =
 }
 
 interface Host { targetId: string; displayName: string; ip: string; hasTunnels: boolean; tunnelUp: boolean; links: { id: string; label: string; url: string; ready: boolean; note?: string }[] }
-type InstallEvent = Event & { prompt: () => Promise<void> };
 function InstallCard() {
-  const [ready, setReady] = useState<boolean>(() => !!(window as unknown as { __installPrompt?: Event }).__installPrompt);
-  useEffect(() => { const on = () => setReady(true); window.addEventListener('mm-installable', on); return () => window.removeEventListener('mm-installable', on); }, []);
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
-  if (standalone) return null;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const install = async () => { const ev = (window as unknown as { __installPrompt?: InstallEvent }).__installPrompt; if (ev) { await ev.prompt(); (window as unknown as { __installPrompt?: Event }).__installPrompt = undefined; setReady(false); } };
-  return (
-    <>
-      <h3 className="mob-h">Install as an app</h3>
-      <div className="mob-card">
-        {ready ? <button className="mob-btn" onClick={() => void install()}>Install Mapper on this phone</button>
-          : ios ? <p>In Safari, tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</p>
-          : window.isSecureContext ? <p>Open the browser menu (⋮) and choose <b>Install app</b> or <b>Add to Home screen</b>. If it is not listed yet, reload once and wait a few seconds.</p>
-          : <p>Android needs a secure (https) address to offer the install. An admin runs <code>bash deploy/enable-https.sh</code> on the server once; then open the https address. On iPhone, Share → Add to Home Screen works already.</p>}
-      </div>
-    </>
-  );
+  return (<><h3 className="mob-h">Install as an app</h3><div className="mob-card"><InstallApp /></div></>);
 }
 
 function More({ who, version, status, onSignOut, onDesktop }: { who: string | null; version: string | null; status?: string; onSignOut: () => void; onDesktop: () => void }) {

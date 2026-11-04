@@ -16,6 +16,7 @@ import {
   Plus,
   PanelLeftClose,
   PanelLeftOpen,
+  Settings,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { GlobalStatus } from '../types';
@@ -144,6 +145,11 @@ export function Sidebar({ activeTab, onTabChange, status, onAddProject }: Sideba
           onKeyDown={e => { if (e.key === 'Enter') onAddProject(); }}>
           <Plus size={16} strokeWidth={1.75} />
           <span className="label">Add project</span>
+        </div>
+        <div className={`mm-nav${isActive('SETTINGS') ? ' active' : ''}`} onClick={() => onTabChange('SETTINGS')} role="button" tabIndex={0} title={collapsed ? 'Settings' : undefined}
+          onKeyDown={e => { if (e.key === 'Enter') onTabChange('SETTINGS'); }}>
+          <Settings size={16} strokeWidth={1.75} />
+          <span className="label">Settings</span>
         </div>
         <div className="mm-nav" onClick={() => setAdvanced(a => !a)} role="button" tabIndex={0} title={collapsed ? 'Show or hide the research tools' : undefined}
           onKeyDown={e => { if (e.key === 'Enter') setAdvanced(a => !a); }}>

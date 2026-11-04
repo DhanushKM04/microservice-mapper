@@ -55,3 +55,5 @@ deploy/docker/ssh/
 
 # written by the deploy (which commit is running)
 /VERSION
+client/dist-new/
+client/dist-old/

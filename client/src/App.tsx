@@ -23,6 +23,7 @@ import { MLPipelineView } from './components/MLPipelineView';
 import { FindingsView } from './components/FindingsView';
 import { EnginesView } from './components/EnginesView';
 import { ConsolesView } from './components/ConsolesView';
+import { SettingsView } from './components/SettingsView';
 import { ProjectSections } from './components/ProjectSections';
 import { computeLayout2D, type Layout2DId } from './components/layouts2d';
 import type { ServiceNode, DependencyEdge } from './types';
@@ -333,7 +334,7 @@ export default function App() {
           <div style={{ display: 'flex', width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>
             Loading telemetry…
           </div>
-        ) : targets.length === 0 && !error ? (
+        ) : targets.length === 0 && !error && activeTab !== 'SETTINGS' ? (
           <WelcomeScreen onAddProject={() => { setEditingProjectId(null); setIsAwsPanelOpen(true); }} />
         ) : activeTab === '3D Vision' ? (
           <Scene3D 
@@ -393,6 +394,8 @@ export default function App() {
           </ProjectSections>
         ) : activeTab === 'ENGINES' ? (
           <EnginesView selectedProject={selectedProjectId} />
+        ) : activeTab === 'SETTINGS' ? (
+          <SettingsView />
         ) : activeTab === 'CONSOLES' ? (
           <ConsolesView selectedProject={selectedProjectId} />
         ) : activeTab === 'RELIABILITY' ? (
