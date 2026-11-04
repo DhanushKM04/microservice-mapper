@@ -1,0 +1,15 @@
+[Unit]
+Description=Microservice Mapper maps itself (systemd collector)
+After=mapper.service
+
+[Service]
+User=__USER__
+WorkingDirectory=__APP_DIR__
+EnvironmentFile=/etc/mapper.env
+ExecStart=/usr/bin/env node deploy/self-collector.cjs
+Restart=always
+RestartSec=5
+MemoryMax=60M
+
+[Install]
+WantedBy=multi-user.target

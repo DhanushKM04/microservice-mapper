@@ -50,6 +50,7 @@ MAPPER_TERMINAL=off
 INGEST_TOKEN=${TOKEN}
 PYTHON=${APP_DIR}/.venv/bin/python
 TRAFFIC_GEN_HOST=127.0.0.1
+SELF_PUBLIC_IP=${PUBLIC_IP}
 NODE_OPTIONS=--max-old-space-size=512
 ENV
 $SUDO chmod 640 /etc/mapper.env; $SUDO chgrp "$RUN_USER" /etc/mapper.env 2>/dev/null || true
@@ -67,7 +68,7 @@ fi
 $SUDO chown "$RUN_USER" /etc/mapper-auth.json 2>/dev/null || true
 
 echo "== services"
-for f in mapper traffic-gen mapper-auth; do
+for f in mapper traffic-gen mapper-auth mapper-self; do
   sed -e "s#__APP_DIR__#${APP_DIR}#g" -e "s#__USER__#${RUN_USER}#g" "deploy/$f.service" | $SUDO tee /etc/systemd/system/$f.service >/dev/null
 done
 sed "s#__APP_DIR__#${APP_DIR}#g" deploy/nginx.conf | $SUDO tee /etc/nginx/sites-available/mapper >/dev/null
@@ -76,8 +77,8 @@ $SUDO rm -f /etc/nginx/sites-enabled/default
 $SUDO chmod o+x "$(dirname "$APP_DIR")" 2>/dev/null || true
 $SUDO nginx -t
 $SUDO systemctl daemon-reload
-$SUDO systemctl enable --now mapper traffic-gen mapper-auth
-$SUDO systemctl restart mapper traffic-gen mapper-auth nginx
+$SUDO systemctl enable --now mapper traffic-gen mapper-auth mapper-self
+$SUDO systemctl restart mapper traffic-gen mapper-auth mapper-self nginx
 $SUDO systemctl enable nginx
 
 echo "== waiting for the server"
@@ -89,6 +90,6 @@ cat <<DONE
 Done.  Open:  ${ORIGIN}/
   login: mapper / ${PASS:-(unchanged, set earlier; set a new one with: sudo node deploy/auth.cjs set-password <password>)}
   collector token (INGEST_TOKEN): see /etc/mapper.env
-Logs: journalctl -u mapper -f      Status: systemctl status mapper traffic-gen mapper-auth nginx
+Logs: journalctl -u mapper -f      Status: systemctl status mapper traffic-gen mapper-auth mapper-self nginx
 Next: copy your sock-shop-key.pem to ~/.ssh/ ON THE SERVER (chmod 600) and set the key path in the Hosts page.
 DONE
