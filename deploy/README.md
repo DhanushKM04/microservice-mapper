@@ -131,3 +131,13 @@ GITHUB_TOKEN=<the token> bash deploy/setup-git.sh     # stores it in ~/.mapper-g
 bash deploy/check.sh                                   # shows "auto-update timer on"
 ```
 `deploy/install.sh` installs the timer too, so it is on after every install; it just needs the token once to be able to fetch.
+
+## Install it as an app on a phone
+The dashboard is a progressive web app: it has a manifest, icons and a service worker, and on a phone it starts with the slim icon bar and slides the detail panels over the page.
+- **iPhone (Safari):** open the address, tap Share -> **Add to Home Screen**. Works over plain http.
+- **Android (Chrome):** the **Install app** option appears only over **https**. Turn https on once, on the server (free certificate, no domain needed):
+  ```bash
+  cd ~/microservice-mapper && bash deploy/enable-https.sh        # uses <ip>.sslip.io; or: bash deploy/enable-https.sh mapper.example.com you@example.com
+  ```
+  Ports 80 and 443 must be open in the security group. Then open `https://<ip-with-dashes>.sslip.io/` on the phone (for 65.2.122.123: `https://65-2-122-123.sslip.io/`),
+  sign in, and choose menu -> **Install app**. The http address keeps working; the certificate renews itself, and `install.sh` and the auto-update keep the https block.

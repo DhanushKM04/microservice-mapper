@@ -88,7 +88,8 @@ const ADVANCED_KEY = 'mm.sidebar.advanced';
 
 export function Sidebar({ activeTab, onTabChange, status, onAddProject }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<boolean>(() => {
-    try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }
+    // First visit on a phone: start with the slim icon bar so the page gets the width. A saved choice always wins.
+    try { const v = localStorage.getItem(COLLAPSE_KEY); return v === null ? window.innerWidth < 820 : v === '1'; } catch { return false; }
   });
   useEffect(() => {
     try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch { /* storage unavailable */ }

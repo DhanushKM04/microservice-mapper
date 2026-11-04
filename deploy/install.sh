@@ -44,6 +44,8 @@ PUBLIC_IP="$(curl -fsS -m 3 -X PUT http://169.254.169.254/latest/api/token -H 'X
   | xargs -I{} curl -fsS -m 3 -H 'X-aws-ec2-metadata-token: {}' http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/null || true)"
 [ -z "$PUBLIC_IP" ] && PUBLIC_IP="$(curl -fsS -m 5 https://checkip.amazonaws.com 2>/dev/null | tr -d '[:space:]' || true)"
 ORIGIN="${MAPPER_PUBLIC_ORIGIN:-http://${PUBLIC_IP:-localhost}}"
+DOMAIN="$(cat /etc/mapper-domain 2>/dev/null || true)"
+ORIGINS="$ORIGIN"; [ -n "$DOMAIN" ] && ORIGINS="$ORIGIN,https://$DOMAIN"
 if [ -f /etc/mapper.env ]; then TOKEN="$(grep '^INGEST_TOKEN=' /etc/mapper.env | cut -d= -f2)"; else TOKEN="$(openssl rand -hex 24)"; fi
 PASS=""
 if [ -n "${MAPPER_PASSWORD:-}" ]; then
@@ -58,7 +60,7 @@ fi
 $SUDO tee /etc/mapper.env >/dev/null <<ENV
 PORT=3001
 HOST=127.0.0.1
-MAPPER_ALLOWED_ORIGINS=${ORIGIN}
+MAPPER_ALLOWED_ORIGINS=${ORIGINS}
 MAPPER_TERMINAL=off
 MAPPER_CONSOLES_PUBLIC=1
 INGEST_TOKEN=${TOKEN}
@@ -76,9 +78,7 @@ echo "== services"
 for f in mapper traffic-gen mapper-self; do
   sed -e "s#__APP_DIR__#${APP_DIR}#g" -e "s#__USER__#${RUN_USER}#g" "deploy/$f.service" | $SUDO tee /etc/systemd/system/$f.service >/dev/null
 done
-{ sed "s#__APP_DIR__#${APP_DIR}#g" deploy/nginx.conf; bash deploy/console-proxies.sh 127.0.0.1; } | $SUDO tee /etc/nginx/sites-available/mapper >/dev/null
-$SUDO ln -sf /etc/nginx/sites-available/mapper /etc/nginx/sites-enabled/mapper
-$SUDO rm -f /etc/nginx/sites-enabled/default
+bash "$APP_DIR/deploy/render-nginx.sh"
 $SUDO chmod o+x "$(dirname "$APP_DIR")" 2>/dev/null || true
 $SUDO nginx -t
 $SUDO systemctl daemon-reload

@@ -136,7 +136,7 @@ export function InspectionPanel({ node, edges, onClose }: InspectionPanelProps) 
   }
 
   return (
-    <div style={{
+    <div className="mm-inspector" style={{
       width: '400px',
       // main-content is a flex row (Scene3D/canvas + this panel as siblings);
       // without flexShrink:0 the flex algorithm crushes this panel toward 0
