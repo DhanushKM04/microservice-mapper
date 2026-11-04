@@ -82,3 +82,19 @@ There you inject faults, start the bench's traffic, and watch the mapper detect 
 1. the bench key is on the server and `bash deploy/hosts.sh list` shows the bench with the bench's current public IP (EC2 IPs change on stop/start);
 2. the bench's security group allows SSH (22) from this server's Elastic IP;
 3. the console ports above are open in this server's security group.
+
+## Updating with one command (recommended)
+Once per server, make the folder a git checkout (the repo is private, so the server needs read access):
+```bash
+cd ~/microservice-mapper
+GITHUB_TOKEN=<fine-grained token, read-only Contents on this repo> bash deploy/setup-git.sh
+#   or, without a token:  bash deploy/setup-git.sh   (prints a deploy key to add in GitHub -> Settings -> Deploy keys, read-only)
+```
+It keeps your `server/data` (this server's hosts and history) and skips the folders the running mapper never reads (docs, report, paper, wiki...), so it stays small on a 7 GB disk.
+From then on, every update is:
+```bash
+cd ~/microservice-mapper && bash deploy/update.sh      # add MAPPER_PASSWORD=... to change the sign-in password
+```
+`update.sh` frees disk space (and stops if under 700 MB is free), pulls the latest code, rebuilds, restarts, and runs `bash deploy/check.sh`,
+a self-test that reports services, sign-in, the public ports, disk, bench keys and bench reachability as ok / FAIL lines. Run `bash deploy/check.sh` alone any time.
+Without a checkout you can still push code from your Mac with rsync (see the earlier steps).
