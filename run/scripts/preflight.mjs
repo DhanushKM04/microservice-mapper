@@ -18,7 +18,7 @@ const note = (m) => console.log(`  note  ${m}`);
 const j = async (url, ms = 8000) => { try { const r = await fetch(url, { signal: AbortSignal.timeout(ms) }); return r.ok ? await r.json() : null; } catch { return null; } };
 const up = async (url, ms = 6000) => { try { const r = await fetch(url, { signal: AbortSignal.timeout(ms) }); return r.status < 500; } catch { return false; } };
 const tcp = (host, port, ms = 5000) => new Promise((res) => { const s = net.connect({ host, port, timeout: ms }); s.on('connect', () => { s.destroy(); res(true); }); s.on('timeout', () => { s.destroy(); res(false); }); s.on('error', () => res(false)); });
-const BENCH = { ledgerline: { grafana: 23000, faultlab: 28100 }, shopflow: { grafana: 23100, faultlab: 28101 } };
+const BENCH = { ledgerline: { grafana: 23000, faultlab: 28100 }, 'ledgerline-2': { grafana: 23001, faultlab: 28102 }, shopflow: { grafana: 23100, faultlab: 28101 } };
 
 console.log('\nMapper');
 const status = await j(`${MAPPER}/api/status`);
@@ -71,7 +71,7 @@ for (const t of targets) {
       note('Grafana / FaultLab tunnels are not up: opening them');
       spawnSync('node', ['run/scripts/labs.mjs', 'up', id], { stdio: 'ignore' });
     }
-    if (await up(`http://127.0.0.1:${p.grafana}/api/health`)) ok(`Grafana  http://localhost:${p.grafana}/d/bench/${id}-test-bench`); else bad('Grafana does not answer through the tunnel', 'npm run labs');
+    if (await up(`http://127.0.0.1:${p.grafana}/api/health`)) ok(`Grafana  http://localhost:${p.grafana}/d/bench/${id.replace(/-\d+$/, '')}-test-bench`); else bad('Grafana does not answer through the tunnel', 'npm run labs');
     if (await up(`http://127.0.0.1:${p.faultlab}/`)) ok(`FaultLab http://localhost:${p.faultlab}`); else bad('FaultLab does not answer through the tunnel', 'npm run labs');
   }
 }

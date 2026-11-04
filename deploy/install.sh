@@ -43,7 +43,11 @@ PUBLIC_IP="$(curl -fsS -m 3 -X PUT http://169.254.169.254/latest/api/token -H 'X
 ORIGIN="${MAPPER_PUBLIC_ORIGIN:-http://${PUBLIC_IP:-localhost}}"
 if [ -f /etc/mapper.env ]; then TOKEN="$(grep '^INGEST_TOKEN=' /etc/mapper.env | cut -d= -f2)"; else TOKEN="$(openssl rand -hex 24)"; fi
 PASS=""
-if [ -f /etc/mapper.env ] && grep -q '^MAPPER_AUTH_PASSWORD=' /etc/mapper.env; then
+if [ -n "${MAPPER_PASSWORD:-}" ]; then
+  # a fixed password you choose:  MAPPER_PASSWORD=yourpass bash deploy/install.sh   (set again on every run)
+  PASS="$MAPPER_PASSWORD"; AUTH_PASS="$PASS"
+  if [ -f /etc/mapper.env ] && grep -q '^MAPPER_SESSION_SECRET=' /etc/mapper.env; then SESSION_SECRET="$(grep '^MAPPER_SESSION_SECRET=' /etc/mapper.env | cut -d= -f2)"; else SESSION_SECRET="$(openssl rand -hex 32)"; fi
+elif [ -f /etc/mapper.env ] && grep -q '^MAPPER_AUTH_PASSWORD=' /etc/mapper.env; then
   AUTH_PASS="$(grep '^MAPPER_AUTH_PASSWORD=' /etc/mapper.env | cut -d= -f2)"; SESSION_SECRET="$(grep '^MAPPER_SESSION_SECRET=' /etc/mapper.env | cut -d= -f2)"
 else
   PASS="$(openssl rand -base64 15 | tr -d '/+=' | cut -c1-16)"; AUTH_PASS="$PASS"; SESSION_SECRET="$(openssl rand -hex 32)"

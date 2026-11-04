@@ -21,17 +21,21 @@ type ConsoleDef = DirectDef | TunnelDef;
 /** The same local ports `npm run labs` uses, so bookmarks keep working. */
 const BENCH_TUNNELS: Record<string, { grafana: number; prometheus: number; faultlab: number }> = {
   ledgerline: { grafana: 23000, prometheus: 29000, faultlab: 28100 },
+  'ledgerline-2': { grafana: 23001, prometheus: 29001, faultlab: 28102 },
   shopflow: { grafana: 23100, prometheus: 29100, faultlab: 28101 },
 };
 
 /** What each known project serves. Anything else gets just its app link. */
+/** `ledgerline-2` is a second Ledgerline host: same system, so same dashboard name, panel subject and workflows. */
+const subjectOf = (targetId: string) => targetId.replace(/-\d+$/, '');
+
 function catalog(targetId: string, appPort: number): ConsoleDef[] {
   const app: DirectDef = { kind: 'direct', id: 'app', label: 'App UI', port: appPort, note: 'the system under test' };
   const bench = BENCH_TUNNELS[targetId];
   if (bench) {
     return [
       app,
-      { kind: 'tunnel', id: 'grafana', label: 'Grafana', remotePort: 3000, localPort: bench.grafana, path: `/d/bench/${targetId}-test-bench?orgId=1&from=now-15m&to=now&timezone=browser&refresh=5s`, note: 'test-bench dashboard' },
+      { kind: 'tunnel', id: 'grafana', label: 'Grafana', remotePort: 3000, localPort: bench.grafana, path: `/d/bench/${subjectOf(targetId)}-test-bench?orgId=1&from=now-15m&to=now&timezone=browser&refresh=5s`, note: 'test-bench dashboard' },
       { kind: 'tunnel', id: 'faultlab', label: 'FaultLab', remotePort: 8099, localPort: bench.faultlab, note: 'inject faults and start/stop its own traffic', startsFaultLab: true },
       { kind: 'tunnel', id: 'prometheus', label: 'Prometheus', remotePort: 9090, localPort: bench.prometheus },
     ];
@@ -117,7 +121,7 @@ export class Consoles {
     const fl = tunnels.find((t) => t.startsFaultLab);
     if (fl && !(await answers(`http://127.0.0.1:${fl.localPort}/`))) {
       // A plain node process on the host, not a container: gone after a reboot or a stack reset.
-      await run('ssh', ['-S', sock(targetId), 'x', `cd ~/bench && (nohup node lab/faultlab/panel.mjs ${targetId} --port ${fl.remotePort} > ~/faultlab-panel.log 2>&1 < /dev/null &) ; sleep 2`], 15_000);
+      await run('ssh', ['-S', sock(targetId), 'x', `cd ~/bench && (nohup node lab/faultlab/panel.mjs ${subjectOf(targetId)} --port ${fl.remotePort} > ~/faultlab-panel.log 2>&1 < /dev/null &) ; sleep 2`], 15_000);
     }
     return { ok: true, message: 'tunnels open' };
   }

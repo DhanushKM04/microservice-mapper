@@ -18,9 +18,10 @@ import { spawnSync } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const MAPPER = process.env.MAPPER_URL ?? 'http://localhost:3001';
-const DEFAULTS = ['ledgerline', 'shopflow'];
+const DEFAULTS = ['ledgerline', 'ledgerline-2', 'shopflow'];
+const subjectOf = (t) => t.replace(/-\d+$/, '');   // ledgerline-2 is a second Ledgerline host
 // Fixed local ports per target so bookmarks keep working. Unknown targets get the next free pair after these.
-const PORTS = { ledgerline: { grafana: 23000, faultlab: 28100, prometheus: 29000 }, shopflow: { grafana: 23100, faultlab: 28101, prometheus: 29100 } };
+const PORTS = { ledgerline: { grafana: 23000, faultlab: 28100, prometheus: 29000 }, 'ledgerline-2': { grafana: 23001, faultlab: 28102, prometheus: 29001 }, shopflow: { grafana: 23100, faultlab: 28101, prometheus: 29100 } };
 const REMOTE = { grafana: 3000, faultlab: 8099, prometheus: 9090 };
 const sock = (t) => path.join(os.tmpdir(), `mapper-labs-${t}.sock`);
 const expand = (p) => (p ?? '').replace(/^~(?=$|\/)/, os.homedir());
@@ -89,11 +90,11 @@ for (const t of targets) {
     // The panel is a plain node process on the host (not a container), so a reboot or a `make down` leaves it gone. Start it the
     // documented way: node lab/faultlab/panel.mjs <project> --port 8099, from the bench folder, detached.
     console.log('  faultlab panel is not running on the host: starting it');
-    ssh(['-S', sock(t), 'x', `cd ~/bench && (nohup node lab/faultlab/panel.mjs ${t} --port ${REMOTE.faultlab} > ~/faultlab-panel.log 2>&1 < /dev/null &) ; sleep 2`]);
+    ssh(['-S', sock(t), 'x', `cd ~/bench && (nohup node lab/faultlab/panel.mjs ${subjectOf(t)} --port ${REMOTE.faultlab} > ~/faultlab-panel.log 2>&1 < /dev/null &) ; sleep 2`]);
     f = await get(`http://127.0.0.1:${p.faultlab}/`);
   }
   console.log(`  grafana ${g.ok ? 'answers' : 'DOES NOT ANSWER (not running on this host?)'}, faultlab ${f.ok ? 'answers' : 'DOES NOT ANSWER (not running on this host?)'}`);
-  links.push(`${t}\n  Grafana : http://localhost:${p.grafana}/d/bench/${t}-test-bench?orgId=1&from=now-15m&to=now&timezone=browser&refresh=5s\n  FaultLab: http://localhost:${p.faultlab}\n  Prometheus: http://localhost:${p.prometheus}`);
+  links.push(`${t}\n  Grafana : http://localhost:${p.grafana}/d/bench/${subjectOf(t)}-test-bench?orgId=1&from=now-15m&to=now&timezone=browser&refresh=5s\n  FaultLab: http://localhost:${p.faultlab}\n  Prometheus: http://localhost:${p.prometheus}`);
 }
 if (links.length) console.log(`\n=== OPEN THESE ===\n${links.join('\n')}\n\nclose them with: npm run labs -- down`);
 process.exit(failed && !links.length ? 1 : 0);
