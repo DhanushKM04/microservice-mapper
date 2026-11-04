@@ -1,0 +1,14 @@
+**/node_modules
+.git
+.venv
+client/dist
+report
+paper
+docs
+wiki
+unused
+v2
+graphs
+test-subjects
+server/data
+*.pem

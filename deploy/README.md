@@ -53,3 +53,20 @@ git pull && bash deploy/install.sh   # update
 sudo nano /etc/mapper.env && sudo systemctl restart mapper   # change MAPPER_AUTH_PASSWORD (signs everyone out)
 ```
 Data (hosts, history) lives in `server/data` and survives restarts. Back it up before terminating the instance.
+
+## Docker mode: the mapper maps itself (recommended)
+`bash deploy/docker/install.sh` runs the mapper as two containers, `mapper-server` (server, traffic generator, ML) and
+`mapper-web` (nginx), and registers the host as a target called "Microservice Mapper (this host)". Open it in the
+dashboard and you see the mapper's own containers, their resource use and the nginx → server edge, with the same
+detection and root-cause pages as any other system. It uses the same sign-in, and `MAPPER_PASSWORD=... MAPPER_PUBLIC_ORIGIN=...` work the same way.
+Use either `deploy/install.sh` (systemd) or `deploy/docker/install.sh`, not both; the Docker installer switches the systemd services off.
+Status: the Docker files have not been built on a real host yet, so if the first build fails send me `sudo docker compose -f deploy/docker/docker-compose.yml build` output.
+
+## Moving to a different AWS account or region
+Nothing in the repo is tied to an account, region, IP or key name. On the new instance:
+1. Create the instance (Ubuntu 22.04/24.04, 2 GiB+), an Elastic IP, and the security group above (80 open, 22 to your IP).
+2. `git clone` and run `bash deploy/docker/install.sh` (or `deploy/install.sh`). The public IP is read from the instance itself.
+3. Add the systems it should map, in that account: copy that account's key pair `.pem` to `deploy/docker/ssh/` and run
+   `bash deploy/hosts.sh add shopflow <public-ip> ubuntu <name-of-the-pem>`. The target instances need port 22 open to this instance's Elastic IP and Docker running. `bash run/scripts/bench-host-setup.sh` prepares a bench host.
+4. `bash deploy/hosts.sh list` shows what is registered. The host list lives in the `mapper-data` Docker volume (or `server/data` for systemd), so move it with you by copying `remote_config.json`.
+Old IPs in the repo's `server/data/remote_config.json` belong to the previous account; the Docker install ignores them and starts clean.

@@ -48,3 +48,7 @@ paper/*.synctex.gz
 paper/build*.log
 paper/b.log
 paper/bibtex.log
+
+# Deployment secrets
+deploy/docker/mapper.env
+deploy/docker/ssh/

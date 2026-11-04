@@ -1,0 +1,23 @@
+# The whole mapper as two containers (mapper-server, mapper-web). Because they are containers, the mapper can map itself:
+# deploy/docker/install.sh registers this host as a target, so it appears in its own dashboard.
+name: mapper
+services:
+  mapper-server:
+    container_name: mapper-server
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile.server }
+    restart: unless-stopped
+    env_file: ./mapper.env
+    environment:
+      MAPPER_ALLOW_REMOTE: "1"      # reachable only from mapper-web on the private network; the port is not published
+    volumes:
+      - mapper-data:/app/server/data
+      - ./ssh:/root/.ssh:ro         # the key the mapper uses to reach the hosts it maps (never in git)
+    mem_limit: 900m
+  mapper-web:
+    container_name: mapper-web
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile.web }
+    restart: unless-stopped
+    depends_on: [mapper-server]
+    ports: ["80:80"]
+volumes:
+  mapper-data:
