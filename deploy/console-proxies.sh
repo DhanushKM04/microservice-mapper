@@ -39,7 +39,7 @@ server {
         proxy_set_header Accept-Encoding "";
         proxy_read_timeout 3600s;
         sub_filter_once off;
-        sub_filter_types text/html text/css application/javascript text/javascript application/json;
+        sub_filter_types text/css application/javascript text/javascript application/json;
 $RW    }
 }
 BLOCK
