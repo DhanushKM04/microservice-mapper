@@ -8,7 +8,7 @@ sed "s#__APP_DIR__#${APP_DIR}#g" "$APP_DIR/deploy/nginx-locations.conf" | $SUDO 
 DOMAIN="$(cat /etc/mapper-domain 2>/dev/null || true)"
 {
   cat "$APP_DIR/deploy/nginx.conf"
-  if [ -n "$DOMAIN" ] && [ -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]; then
+  if [ -n "$DOMAIN" ] && $SUDO test -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem"; then
     cat <<TLS
 server {
     listen 443 ssl;
