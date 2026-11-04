@@ -55,7 +55,11 @@ ENV
 $SUDO chmod 640 /etc/mapper.env; $SUDO chgrp "$RUN_USER" /etc/mapper.env 2>/dev/null || true
 
 PASS=""
-if [ ! -f /etc/nginx/mapper.htpasswd ]; then
+if [ -n "${MAPPER_PASSWORD:-}" ]; then
+  # a fixed password you choose:  MAPPER_PASSWORD=yourpass bash deploy/install.sh   (set again on every run)
+  PASS="$MAPPER_PASSWORD"
+  $SUDO htpasswd -bc /etc/nginx/mapper.htpasswd mapper "$PASS" >/dev/null
+elif [ ! -f /etc/nginx/mapper.htpasswd ]; then
   PASS="$(openssl rand -base64 15 | tr -d '/+=' | cut -c1-16)"
   $SUDO htpasswd -bc /etc/nginx/mapper.htpasswd mapper "$PASS" >/dev/null
 fi

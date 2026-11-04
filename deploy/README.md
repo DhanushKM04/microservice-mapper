@@ -19,6 +19,7 @@ in place: Stop, Actions → Instance settings → Change instance type, Start. 2
 ssh -i ~/Downloads/sock-shop-key.pem ubuntu@<elastic-ip>
 git clone https://github.com/royson-salis-18/microservice-mapper.git && cd microservice-mapper
 bash deploy/install.sh
+# or with a fixed password instead of a random one:  MAPPER_PASSWORD=yourpass bash deploy/install.sh
 ```
 It installs Node 22, Python and the ML packages in a venv, builds the dashboard, writes `/etc/mapper.env`, sets up systemd
 services (`mapper`, `traffic-gen`, both restart on crash and on reboot) and nginx, and prints the login. Then open
