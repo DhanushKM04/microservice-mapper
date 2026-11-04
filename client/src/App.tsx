@@ -58,7 +58,7 @@ export default function App() {
     infrastructure: true,
   });
 
-  const [activeTab, setActiveTab] = useState('3D Vision');
+  const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).get('tab') || '3D Vision');
 
   // Auto-select newly discovered project
   useEffect(() => {

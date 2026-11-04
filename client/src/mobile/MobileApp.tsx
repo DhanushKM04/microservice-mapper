@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, AlertTriangle, Boxes, Gauge, MoreHorizontal, RefreshCw, Search, ShieldAlert, X } from 'lucide-react';
+import { Activity, AlertTriangle, Box, Gauge, MoreHorizontal, RefreshCw, Search, ShieldAlert, X } from 'lucide-react';
 import { useGraphData } from '../hooks/useGraphData';
+import { useEngineMode } from '../hooks/useEngineMode';
+import { Scene3D } from '../components/3d/Scene3D';
+import { EnginesView } from '../components/EnginesView';
+import { RemoteConfigPanel } from '../components/RemoteConfigPanel';
+import { TrafficControlPanel } from '../components/TrafficControlPanel';
 import type { DependencyEdge, Incident, ServiceNode } from '../types';
 import { InstallApp } from '../components/InstallApp';
 import './mobile.css';
@@ -9,7 +14,8 @@ import './mobile.css';
  * The phone version: a separate, parallel layout for small screens. It reads the same live data as the desktop dashboard but
  * shows it as cards and lists with a bottom tab bar, instead of the 2D/3D canvases. The desktop dashboard is untouched.
  */
-type Tab = 'overview' | 'incidents' | 'risk' | 'services' | 'more';
+type Tab = 'overview' | 'map' | 'incidents' | 'risk' | 'more';
+type Overlay = null | 'engines' | 'add' | 'traffic';
 const COLOR: Record<string, string> = { healthy: '#3ecf8e', degraded: '#e8a33d', critical: '#ef5f67', unknown: '#6b7079' };
 const pct = (v: number | null | undefined) => (typeof v === 'number' ? `${Math.round(v * 100)}%` : '–');
 const short = (id: string) => id.split(':').pop() ?? id;
@@ -29,6 +35,7 @@ export default function MobileApp() {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [overlay, setOverlay] = useState<Overlay>(null);
   const [who, setWho] = useState<string | null>(null);
   const [version, setVersion] = useState<string | null>(null);
 
@@ -36,6 +43,8 @@ export default function MobileApp() {
   const projects = useMemo(() => [...new Set(all.map((s) => s.project))].sort(), [all]);
   const services = useMemo(() => (project === 'ALL' ? all : all.filter((s) => s.project === project)), [all, project]);
   const byId = useMemo(() => new Map(all.map((s) => [s.id, s])), [all]);
+  const mapNodes = useMemo(() => (project === 'ALL' ? nodes : nodes.filter((n) => (n.data as unknown as ServiceNode).project === project)), [nodes, project]);
+  const mapEdges = useMemo(() => { const ids = new Set(mapNodes.map((n) => n.id)); return edges.filter((e) => ids.has(e.source) && ids.has(e.target)); }, [edges, mapNodes]);
   const links = useMemo(() => edges.map((e) => e.data as unknown as DependencyEdge), [edges]);
   const counts = useMemo(() => {
     const c = { healthy: 0, degraded: 0, critical: 0, unknown: 0 };
@@ -86,7 +95,7 @@ export default function MobileApp() {
   return (
     <div className="mob">
       <header className="mob-top">
-        <div className="mob-title"><b>Mapper</b><small>{tab === 'overview' ? 'Overview' : tab === 'incidents' ? 'Incidents' : tab === 'risk' ? 'Cascade risk' : tab === 'services' ? 'Services' : 'More'}</small></div>
+        <div className="mob-title"><b>Mapper</b><small>{tab === 'overview' ? 'Overview' : tab === 'map' ? 'Spatial view' : tab === 'incidents' ? 'Incidents' : tab === 'risk' ? 'Cascade risk' : 'More'}</small></div>
         <select className="mob-select" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
           <option value="ALL">All projects</option>
           {projects.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -94,7 +103,7 @@ export default function MobileApp() {
         <button className="mob-icon" onClick={() => window.location.reload()} aria-label="Refresh"><RefreshCw size={18} /></button>
       </header>
 
-      <main className="mob-body">
+      <main className={`mob-body${tab === 'map' ? ' flush' : ''}`}>
         {tab === 'overview' && (
           <>
             <div className="mob-live"><i style={{ background: isConnected ? COLOR.healthy : COLOR.critical }} />{isConnected ? 'Live' : 'Reconnecting…'}{lastUpdate ? <span> · {new Date(lastUpdate).toLocaleTimeString()}</span> : null}</div>
@@ -115,6 +124,9 @@ export default function MobileApp() {
               <h3 className="mob-h">Most at risk</h3>
               <div className="mob-list">{risky.slice(0, 4).map((s) => <ServiceRow key={s.id} s={s} />)}</div>
             </>)}
+            <h3 className="mob-h">All services</h3>
+            <label className="mob-search"><Search size={16} /><input placeholder="Find a service" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+            <div className="mob-list">{shown.map((s) => <ServiceRow key={s.id} s={s} />)}{shown.length === 0 && <div className="mob-card"><p>No service matches.</p></div>}</div>
           </>
         )}
 
@@ -133,14 +145,14 @@ export default function MobileApp() {
               </button>))}</div>
         )}
 
-        {tab === 'services' && (
-          <>
-            <label className="mob-search"><Search size={16} /><input placeholder="Find a service" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
-            <div className="mob-list">{shown.map((s) => <ServiceRow key={s.id} s={s} />)}{shown.length === 0 && <div className="mob-card"><p>No service matches.</p></div>}</div>
-          </>
+        {tab === 'map' && (
+          <div className="mob-3d">
+            {mapNodes.length === 0 ? <div className="mob-card" style={{ margin: 14 }}><b>Nothing to show yet</b><p>Add a project (More → Add a project) and the 3D view appears here. Drag to rotate, pinch to zoom, tap a service for details.</p></div>
+              : <Scene3D nodes={mapNodes} edges={mapEdges} selectedNodeId={selectedId} onNodeClick={setSelectedId} onPaneClick={() => setSelectedId(null)} />}
+          </div>
         )}
 
-        {tab === 'more' && <More who={who} version={version} status={status?.status} onSignOut={signOut} onDesktop={desktop} />}
+        {tab === 'more' && <More onOverlay={setOverlay} who={who} version={version} status={status?.status} onSignOut={signOut} onDesktop={desktop} />}
       </main>
 
       {sel && (
@@ -160,14 +172,48 @@ export default function MobileApp() {
         </div>
       )}
 
+      {overlay && (
+        <div className="mob-overlay">
+          <div className="mob-overlay-bar"><b>{overlay === 'engines' ? 'Detection engines' : overlay === 'add' ? 'Add a project' : 'Traffic generator'}</b><button className="mob-icon" onClick={() => setOverlay(null)} aria-label="Close"><X size={20} /></button></div>
+          <div className="mob-overlay-body">
+            {overlay === 'engines' && <EnginesView selectedProject={project} />}
+            {overlay === 'add' && <RemoteConfigPanel onClose={() => setOverlay(null)} editTargetId={null} onDiscoveryStart={() => setOverlay(null)} />}
+            {overlay === 'traffic' && <TrafficControlPanel onClose={() => setOverlay(null)} />}
+          </div>
+        </div>
+      )}
+
       <nav className="mob-tabs" aria-label="Sections">
-        {([['overview', Gauge, 'Overview'], ['incidents', AlertTriangle, 'Incidents'], ['risk', ShieldAlert, 'Risk'], ['services', Boxes, 'Services'], ['more', MoreHorizontal, 'More']] as const).map(([k, Icon, label]) => (
+        {([['overview', Gauge, 'Overview'], ['map', Box, '3D'], ['incidents', AlertTriangle, 'Incidents'], ['risk', ShieldAlert, 'Risk'], ['more', MoreHorizontal, 'More']] as const).map(([k, Icon, label]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} aria-current={tab === k}>
             <Icon size={20} />{label}{k === 'incidents' && active.length > 0 ? <em>{active.length}</em> : null}
           </button>
         ))}
       </nav>
     </div>
+  );
+}
+
+function Tools({ onOverlay }: { onOverlay: (o: Overlay) => void }) {
+  const { mode, change, busy } = useEngineMode();
+  const pages: [string, string][] = [['Telemetry', 'Telemetry'], ['Traces', 'TRACES'], ['Dependencies', 'Dependencies'], ['Analytics', 'Analytics'], ['Architecture', 'Architecture'], ['Experiments', 'EXPERIMENTS']];
+  const open = (tab: string) => { try { localStorage.setItem('mm.view', 'desktop'); } catch { /* ignore */ } window.location.assign(`/?tab=${encodeURIComponent(tab)}`); };
+  return (
+    <>
+      <h3 className="mob-h">Detection engine</h3>
+      <div className="mob-card">
+        <div className="mob-seg">{(['rules', 'hybrid', 'ml'] as const).map((m) => <button key={m} className={mode === m ? 'on' : ''} disabled={busy || mode === null} onClick={() => void change(m)}>{m === 'ml' ? 'ML' : m[0].toUpperCase() + m.slice(1)}</button>)}</div>
+        <small>Which engine drives incidents and alarms. Compare them on the Engines page.</small>
+        <button className="mob-btn ghost" onClick={() => onOverlay('engines')}>Detection engines page</button>
+      </div>
+      <h3 className="mob-h">Tools</h3>
+      <div className="mob-card">
+        <button className="mob-btn" onClick={() => onOverlay('add')}>Add a project (upload .pem)</button>
+        <button className="mob-btn ghost" onClick={() => onOverlay('traffic')}>Traffic generator</button>
+      </div>
+      <h3 className="mob-h">More pages</h3>
+      <div className="mob-card"><div className="mob-links">{pages.map(([label, tab]) => <a key={tab} href={`/?tab=${encodeURIComponent(tab)}`} onClick={(e) => { e.preventDefault(); open(tab); }}>{label}</a>)}</div><small>These open in the full dashboard layout; Settings → Layout brings the phone layout back.</small></div>
+    </>
   );
 }
 
@@ -201,7 +247,7 @@ function InstallCard() {
   return (<><h3 className="mob-h">Install as an app</h3><div className="mob-card"><InstallApp /></div></>);
 }
 
-function More({ who, version, status, onSignOut, onDesktop }: { who: string | null; version: string | null; status?: string; onSignOut: () => void; onDesktop: () => void }) {
+function More({ who, version, status, onSignOut, onDesktop, onOverlay }: { onOverlay: (o: Overlay) => void; who: string | null; version: string | null; status?: string; onSignOut: () => void; onDesktop: () => void }) {
   const [hosts, setHosts] = useState<Host[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<Record<string, string>>({});
@@ -214,6 +260,7 @@ function More({ who, version, status, onSignOut, onDesktop }: { who: string | nu
   };
   return (
     <>
+      <Tools onOverlay={onOverlay} />
       <h3 className="mob-h">Consoles &amp; links</h3>
       {(hosts ?? []).map((h) => (
         <div className="mob-card" key={h.targetId}>
