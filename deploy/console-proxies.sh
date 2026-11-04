@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints one nginx server block per console port (Grafana, Prometheus, FaultLab of each bench). The mapper opens an ssh tunnel to
-# the bench and listens on these ports; nginx puts the sign-in in front and republishes them on the same port numbers.
+# the bench and listens on these ports plus 20000 (nginx owns the public numbers); nginx puts the sign-in in front and republishes them on the same port numbers.
 # Pages served by the bench (the FaultLab panel, Grafana) contain links such as http://localhost:3000 that only make sense ON the bench.
 # nginx rewrites those links to this server's address and the matching published port, so every link you click opens a live page.
 #   usage: console-proxies.sh <upstream-host>      (127.0.0.1 for the systemd install, mapper-server for Docker)
@@ -31,7 +31,7 @@ server {
     location @login { return 302 http://\$host/login; }
     location / {
         auth_request /auth/check;
-        proxy_pass http://${UP}:${port};
+        proxy_pass http://${UP}:$((port+20000));
         proxy_http_version 1.1;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";

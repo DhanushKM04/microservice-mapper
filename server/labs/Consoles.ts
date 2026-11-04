@@ -66,6 +66,8 @@ const sock = (t: string) => path.join(os.tmpdir(), `mapper-labs-${t}.sock`);
 const expand = (p: string) => resolveKeyPath(p);
 /** Deployed on a server, the tunnel ends sit on the server, so the links must point at the server's public name, not localhost. */
 const publicMode = () => ['1', 'true', 'yes', 'on'].includes((process.env.MAPPER_CONSOLES_PUBLIC ?? '').toLowerCase());
+/** Deployed, nginx owns the public port numbers, so the tunnel's own end sits 20000 higher. */
+const tport = (p: number) => (publicMode() ? p + 20000 : p);
 const bindAddr = () => process.env.MAPPER_TUNNEL_BIND || '127.0.0.1';
 const knownHosts = path.join(os.tmpdir(), 'mapper-labs-known_hosts');
 const SAFE = /^[A-Za-z0-9._-]+$/;
@@ -115,17 +117,17 @@ export class Consoles {
     if (!fs.existsSync(key)) return { ok: false, message: `ssh key not found: ${key}` };
 
     if (await tunnelUp(targetId)) await run('ssh', ['-S', sock(targetId), '-O', 'exit', 'x'], 4000); // may point at an old IP
-    for (const t of tunnels) if (!(await portFree(t.localPort))) return { ok: false, message: `local port ${t.localPort} is taken by another program` };
+    for (const t of tunnels) if (!(await portFree(tport(t.localPort)))) return { ok: false, message: `local port ${tport(t.localPort)} is taken by another program` };
 
     const args = ['-fN', '-M', '-S', sock(targetId), '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-o', 'BatchMode=yes',
       '-o', 'StrictHostKeyChecking=accept-new', '-o', `UserKnownHostsFile=${knownHosts}`, '-o', 'ConnectTimeout=10', '-i', key];
-    for (const t of tunnels) args.push('-L', `${bindAddr()}:${t.localPort}:127.0.0.1:${t.remotePort}`);
+    for (const t of tunnels) args.push('-L', `${bindAddr()}:${tport(t.localPort)}:127.0.0.1:${t.remotePort}`);
     args.push(`${user}@${h.ec2PublicIp}`);
     const r = await run('ssh', args, 25_000);
     if (!r.ok) return { ok: false, message: `ssh to ${h.ec2PublicIp} failed: ${r.out.split('\n').pop() || 'no answer'} (new public IP? update it in Edit project)` };
 
     const fl = tunnels.find((t) => t.startsFaultLab);
-    if (fl && !(await answers(`http://127.0.0.1:${fl.localPort}/`))) {
+    if (fl && !(await answers(`http://127.0.0.1:${tport(fl.localPort)}/`))) {
       // A plain node process on the host, not a container: gone after a reboot or a stack reset.
       await run('ssh', ['-S', sock(targetId), 'x', `cd ~/bench && (nohup node lab/faultlab/panel.mjs ${subjectOf(targetId)} --port ${fl.remotePort} > ~/faultlab-panel.log 2>&1 < /dev/null &) ; sleep 2`], 15_000);
     }
