@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { config } from './config.js';
 import { createRouter } from './api/routes.js';
+import { mountAuth, requireSession } from './util/auth.js';
 import { apiGuard, originAllowed, rateLimit, securityHeaders, allowRemote } from './util/security.js';
 import { WebSocketManager } from './api/websocket.js';
 import { GraphStore } from './graph/GraphStore.js';
@@ -80,7 +81,9 @@ async function main() {
   // Telemetry pushes can be large; everything else is small JSON.
   app.use('/api/ingest', express.json({ limit: '10mb' }));
   app.use(express.json({ limit: '256kb' }));
+  mountAuth(app);
   app.use('/api', apiGuard);
+  app.use('/api', requireSession);
   app.use('/api', rateLimit({ windowMs: 60_000, max: 600 }));
   app.use('/api', rateLimit({ windowMs: 60_000, max: 120, methods: ['POST', 'PUT', 'PATCH', 'DELETE'], only: (r) => r.path !== '/ingest' }));
 

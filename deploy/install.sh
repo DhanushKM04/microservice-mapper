@@ -21,7 +21,7 @@ fi
 
 echo "== packages"
 $SUDO apt-get update -y
-$SUDO apt-get install -y curl ca-certificates git nginx apache2-utils openssl python3 python3-venv python3-pip openssh-client
+$SUDO apt-get install -y curl ca-certificates git nginx openssl python3 python3-venv python3-pip openssh-client
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | $SUDO bash -
   $SUDO apt-get install -y nodejs
@@ -42,23 +42,26 @@ PUBLIC_IP="$(curl -fsS -m 3 -X PUT http://169.254.169.254/latest/api/token -H 'X
 [ -z "$PUBLIC_IP" ] && PUBLIC_IP="$(curl -fsS -m 5 https://checkip.amazonaws.com 2>/dev/null | tr -d '[:space:]' || true)"
 ORIGIN="${MAPPER_PUBLIC_ORIGIN:-http://${PUBLIC_IP:-localhost}}"
 if [ -f /etc/mapper.env ]; then TOKEN="$(grep '^INGEST_TOKEN=' /etc/mapper.env | cut -d= -f2)"; else TOKEN="$(openssl rand -hex 24)"; fi
+PASS=""
+if [ -f /etc/mapper.env ] && grep -q '^MAPPER_AUTH_PASSWORD=' /etc/mapper.env; then
+  AUTH_PASS="$(grep '^MAPPER_AUTH_PASSWORD=' /etc/mapper.env | cut -d= -f2)"; SESSION_SECRET="$(grep '^MAPPER_SESSION_SECRET=' /etc/mapper.env | cut -d= -f2)"
+else
+  PASS="$(openssl rand -base64 15 | tr -d '/+=' | cut -c1-16)"; AUTH_PASS="$PASS"; SESSION_SECRET="$(openssl rand -hex 32)"
+fi
 $SUDO tee /etc/mapper.env >/dev/null <<ENV
 PORT=3001
 HOST=127.0.0.1
 MAPPER_ALLOWED_ORIGINS=${ORIGIN}
 MAPPER_TERMINAL=off
 INGEST_TOKEN=${TOKEN}
+MAPPER_AUTH_USER=mapper
+MAPPER_AUTH_PASSWORD=${AUTH_PASS}
+MAPPER_SESSION_SECRET=${SESSION_SECRET}
 PYTHON=${APP_DIR}/.venv/bin/python
 TRAFFIC_GEN_HOST=127.0.0.1
 NODE_OPTIONS=--max-old-space-size=512
 ENV
 $SUDO chmod 640 /etc/mapper.env; $SUDO chgrp "$RUN_USER" /etc/mapper.env 2>/dev/null || true
-
-PASS=""
-if [ ! -f /etc/nginx/mapper.htpasswd ]; then
-  PASS="$(openssl rand -base64 15 | tr -d '/+=' | cut -c1-16)"
-  $SUDO htpasswd -bc /etc/nginx/mapper.htpasswd mapper "$PASS" >/dev/null
-fi
 
 echo "== services"
 for f in mapper traffic-gen; do
@@ -75,13 +78,13 @@ $SUDO systemctl restart mapper traffic-gen nginx
 $SUDO systemctl enable nginx
 
 echo "== waiting for the server"
-for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3001/api/graph >/dev/null 2>&1 && break; sleep 2; done
-curl -fsS -o /dev/null -w "server answers: HTTP %{http_code}\n" http://127.0.0.1:3001/api/graph || echo "server did not answer: journalctl -u mapper -n 50"
+for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3001/auth/me >/dev/null 2>&1 && break; sleep 2; done
+curl -fsS -o /dev/null -w "server answers: HTTP %{http_code}\n" http://127.0.0.1:3001/auth/me || echo "server did not answer: journalctl -u mapper -n 50"
 
 cat <<DONE
 
 Done.  Open:  ${ORIGIN}/
-  login: mapper / ${PASS:-(unchanged, set earlier; reset with: sudo htpasswd /etc/nginx/mapper.htpasswd mapper)}
+  login: mapper / ${PASS:-(unchanged: see MAPPER_AUTH_PASSWORD in /etc/mapper.env)}
   collector token (INGEST_TOKEN): see /etc/mapper.env
 Logs: journalctl -u mapper -f      Status: systemctl status mapper traffic-gen nginx
 Next: copy your sock-shop-key.pem to ~/.ssh/ ON THE SERVER (chmod 600) and set the key path in the Hosts page.

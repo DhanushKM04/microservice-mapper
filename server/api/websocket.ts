@@ -1,4 +1,5 @@
 import { Server as HttpServer } from 'http';
+import { sessionValid } from '../util/auth.js';
 import { WebSocketServer, WebSocket } from 'ws';
 import { spawn, ChildProcess } from 'child_process';
 import fs from 'fs';
@@ -25,7 +26,8 @@ export class WebSocketManager {
       server,
       maxPayload: 256 * 1024,
       verifyClient: (info, done) => {
-        const why = refusal(info.req.socket.remoteAddress, info.origin || undefined, info.req.headers.host);
+        const why = refusal(info.req.socket.remoteAddress, info.origin || undefined, info.req.headers.host)
+          ?? (sessionValid(info.req.headers.cookie) ? null : 'sign in required');
         if (why) console.warn(`[WS] refused a connection: ${why}`);
         done(!why, 403, 'Forbidden');
       },

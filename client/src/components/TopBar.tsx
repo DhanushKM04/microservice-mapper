@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RotateCw, Search, Gauge, TerminalSquare, Settings2, ChevronDown } from 'lucide-react';
+import { RotateCw, Search, Gauge, TerminalSquare, Settings2, ChevronDown, LogOut } from 'lucide-react';
 import type { GlobalStatus, Target } from '../types';
 import { useModelStatus, learningText } from '../hooks/useModelStatus';
 import { useEngineMode } from '../hooks/useEngineMode';
@@ -74,6 +74,15 @@ export function TopBar({ status, targets, isConnected, lastUpdate, selectedProje
   const seen = currentTarget?.lastSeen ?? lastUpdate;
   const showCounts = status && (selectedProject === 'ALL' || currentTarget?.status === 'LIVE');
 
+  const [signedInAs, setSignedInAs] = useState<string | null>(null);
+  useEffect(() => {
+    fetch('/auth/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null))
+      .then((j) => setSignedInAs(j?.enabled && j.user ? String(j.user) : null)).catch(() => setSignedInAs(null));
+  }, []);
+  const signOut = async () => {
+    try { await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }); } finally { window.location.replace('/login'); }
+  };
+
   return (
     <header className="mm-top">
       <div className="mm-crumb">
@@ -138,6 +147,11 @@ export function TopBar({ status, targets, isConnected, lastUpdate, selectedProje
         {onEditProject && selectedProject !== 'ALL' && (
           <button className="mm-icon-btn" onClick={() => onEditProject(selectedProject)} title="Project settings" aria-label="Project settings">
             <Settings2 size={16} strokeWidth={1.75} />
+          </button>
+        )}
+        {signedInAs && (
+          <button className="mm-icon-btn" onClick={signOut} title={`Sign out (${signedInAs})`} aria-label="Sign out">
+            <LogOut size={16} strokeWidth={1.75} />
           </button>
         )}
       </div>
