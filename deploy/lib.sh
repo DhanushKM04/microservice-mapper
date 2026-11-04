@@ -27,11 +27,12 @@ sync_to_origin() {  # $1 = branch; shallow, sparse, keeps untracked files (node_
   save_data
   git sparse-checkout init --no-cone >/dev/null 2>&1 || true
   git sparse-checkout set --no-cone "${SPARSE[@]}"
-  git_a fetch --depth 1 origin "$branch"
-  git checkout -q -f -B "$branch" "origin/$branch" 2>/dev/null || git checkout -q -f -B "$branch" FETCH_HEAD
-  git reset -q --hard "origin/$branch" 2>/dev/null || git reset -q --hard FETCH_HEAD
+  # All commits but no file contents (a few MB): the commit count gives the version number, and files are fetched only when checked out.
+  [ -f .git/shallow ] && git_a fetch -q --unshallow --filter=blob:none origin "$branch" || git_a fetch -q --filter=blob:none origin "$branch"
+  git_a checkout -q -f -B "$branch" "origin/$branch" 2>/dev/null || git_a checkout -q -f -B "$branch" FETCH_HEAD
+  git_a reset -q --hard "origin/$branch" 2>/dev/null || git_a reset -q --hard FETCH_HEAD
   restore_data
-  git rev-parse HEAD > "$APP_DIR/VERSION"
+  bash "$APP_DIR/deploy/stamp-version.sh" "$(git rev-parse HEAD)"
   echo "now at: $(git log --oneline -1)"
 }
 

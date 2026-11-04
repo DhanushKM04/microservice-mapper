@@ -88,6 +88,7 @@ $SUDO systemctl enable --now mapper traffic-gen mapper-self
 $SUDO systemctl restart mapper traffic-gen mapper-self nginx
 $SUDO systemctl enable nginx
 
+bash "$APP_DIR/deploy/record-version.sh" || true
 bash "$APP_DIR/deploy/enable-autoupdate.sh" || true
 echo "== waiting for the server"
 for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3001/login >/dev/null 2>&1 && break; sleep 2; done

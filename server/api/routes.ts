@@ -1275,6 +1275,14 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
     }
   });
 
+  // The internal map from version number to commit, one line per deploy (written by deploy/record-version.sh).
+  router.get('/version/history', (_req, res) => {
+    try {
+      const lines = fs.readFileSync(path.join(process.cwd(), 'data', 'version-history.log'), 'utf8').trim().split('\n').filter(Boolean);
+      res.json(lines.slice(-30).reverse().map((l) => { const [number, commit, at] = l.split(' '); return { number, commit, deployedAt: at }; }));
+    } catch { res.json([]); }
+  });
+
   // Temporary key upload: the person picks the .pem on their own computer; it lives on this server for a limited time only.
   router.post('/config/remote/key', (req, res) => {
     const { key, name } = req.body ?? {};

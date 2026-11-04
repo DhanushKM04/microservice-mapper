@@ -69,7 +69,9 @@ export function mountAuth(app: Express) {
     const file = path.join(process.cwd(), '..', 'VERSION');
     try {
       const version = fs.readFileSync(file, 'utf8').trim() || 'unknown';
-      res.json({ version, deployedAt: fs.statSync(file).mtime.toISOString() });
+      let number: string | null = null;
+      try { number = JSON.parse(fs.readFileSync(path.join(process.cwd(), '..', 'VERSION.json'), 'utf8')).number ?? null; } catch { /* no number stamped yet */ }
+      res.json({ version, number, deployedAt: fs.statSync(file).mtime.toISOString() });
     } catch { res.json({ version: 'unknown', deployedAt: null }); }
   });
 

@@ -9,7 +9,8 @@ const label = { color: 'var(--color-text-muted)' } as const;
 /** Everything that is about the deployment and the person, not about the systems being watched. */
 export function SettingsView() {
   const [who, setWho] = useState<string | null>(null);
-  const [version, setVersion] = useState<{ version: string; deployedAt: string | null } | null>(null);
+  const [version, setVersion] = useState<{ version: string; number: string | null; deployedAt: string | null } | null>(null);
+  const [history, setHistory] = useState<{ number: string; commit: string; deployedAt: string }[]>([]);
   const [keys, setKeys] = useState<TempKey[]>([]);
   const view = (() => { try { return localStorage.getItem('mm.view') ?? 'auto'; } catch { return 'auto'; } })();
 
@@ -17,6 +18,7 @@ export function SettingsView() {
   useEffect(() => {
     fetch('/auth/me').then((r) => (r.ok ? r.json() : null)).then((j) => setWho(j?.enabled && j.user ? String(j.user) : null)).catch(() => {});
     fetch('/version').then((r) => r.json()).then(setVersion).catch(() => {});
+    fetch('/api/version/history').then((r) => (r.ok ? r.json() : [])).then(setHistory).catch(() => setHistory([]));
     loadKeys();
   }, [loadKeys]);
 
@@ -34,8 +36,14 @@ export function SettingsView() {
       </Panel>
 
       <Panel title="This server" subtitle="What is running here">
-        <div style={row}><span style={label}>Running version</span><span style={{ fontVariantNumeric: 'tabular-nums' }}>{version && version.version !== 'unknown' ? version.version.slice(0, 12) : 'unknown'}</span></div>
+        <div style={row}><span style={label}>Running version</span><span title={version?.version && version.version !== 'unknown' ? `commit ${version.version}` : undefined} style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{version?.number ? `v${version.number}` : 'unknown'}</span></div>
         <div style={row}><span style={label}>Deployed</span><span>{version?.deployedAt ? new Date(version.deployedAt).toLocaleString() : '–'}</span></div>
+        {history.length > 1 && (
+          <div style={{ margin: '4px 0 6px' }}>
+            <div style={{ ...label, fontSize: 12, marginBottom: 4 }}>Earlier versions on this server</div>
+            {history.slice(1, 6).map((h) => <div key={h.number + h.commit} style={{ ...row, minHeight: 26, fontSize: 12.5 }}><span>v{h.number}</span><span style={label}>{new Date(h.deployedAt).toLocaleString()}</span></div>)}
+          </div>
+        )}
         <div style={row}><span style={label}>Updates</span><span>Automatic: the server checks GitHub at boot and every 10 minutes</span></div>
       </Panel>
 

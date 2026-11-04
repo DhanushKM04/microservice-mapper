@@ -10,7 +10,7 @@ echo "== sign-in"
 c=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/login);       [ "$c" = 200 ] && ok "login page (HTTP 200)" || no "login page HTTP $c"
 c=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/graph);   [ "$c" = 401 ] && ok "API refuses visitors who are not signed in" || no "API answered HTTP $c without sign-in (expected 401)"
 echo "== version"
-note "running: $(cat "$APP_DIR/VERSION" 2>/dev/null | cut -c1-12 || echo unknown)  (also at http://127.0.0.1/version)"
+note "running: v$(node -p "require('$APP_DIR/VERSION.json').number" 2>/dev/null || echo unknown)  (commit $(cut -c1-12 "$APP_DIR/VERSION" 2>/dev/null))"
 echo "== public ports (nginx)"
 for p in 80 23000 23001 23100 28100 28101 28102 29000 29001 29100; do ss -ltn | grep -q ":$p " && ok "port $p" || no "nothing listens on $p"; done
 IP=$(curl -fsS -m 3 -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' 2>/dev/null | xargs -I{} curl -fsS -m 3 -H 'X-aws-ec2-metadata-token: {}' http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/null)

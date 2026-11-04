@@ -57,3 +57,4 @@ deploy/docker/ssh/
 /VERSION
 client/dist-new/
 client/dist-old/
+/VERSION.json

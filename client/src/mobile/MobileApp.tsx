@@ -62,7 +62,7 @@ export default function MobileApp() {
 
   useEffect(() => {
     fetch('/auth/me').then((r) => (r.ok ? r.json() : null)).then((j) => setWho(j?.enabled && j.user ? String(j.user) : null)).catch(() => {});
-    fetch('/version').then((r) => r.json()).then((j) => setVersion(j?.version && j.version !== 'unknown' ? String(j.version).slice(0, 7) : null)).catch(() => {});
+    fetch('/version').then((r) => r.json()).then((j) => setVersion(j?.number ? `v${j.number}` : null)).catch(() => {});
   }, []);
 
   const risky = useMemo(() => [...services].filter((s) => typeof s.analytics?.failureProbability === 'number')
