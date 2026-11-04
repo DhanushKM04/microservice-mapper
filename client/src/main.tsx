@@ -1,14 +1,40 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './styles/index.css';
 import './styles/scene3d.css';
 
+// A phone gets its own layout (src/mobile), a parallel UI over the same live data; the desktop dashboard is unchanged.
+// ?view=mobile or ?view=desktop (or the buttons in the app) pick one and remember it.
+const MobileApp = lazy(() => import('./mobile/MobileApp.tsx'));
+const NARROW = '(max-width: 820px)';
+function preferredView(): 'mobile' | 'desktop' {
+  try {
+    const q = new URLSearchParams(window.location.search).get('view');
+    if (q === 'mobile' || q === 'desktop') localStorage.setItem('mm.view', q);
+    const saved = localStorage.getItem('mm.view');
+    if (saved === 'mobile' || saved === 'desktop') return saved;
+  } catch { /* storage unavailable */ }
+  return window.matchMedia(NARROW).matches ? 'mobile' : 'desktop';
+}
+function Root() {
+  const [view, setView] = useState(preferredView);
+  useEffect(() => {
+    // Without a saved choice, follow the window: rotating a tablet or resizing a browser switches layouts.
+    const mq = window.matchMedia(NARROW);
+    const on = () => { try { if (localStorage.getItem('mm.view')) return; } catch { /* ignore */ } setView(mq.matches ? 'mobile' : 'desktop'); };
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return view === 'mobile' ? <Suspense fallback={null}><MobileApp /></Suspense> : <App />;
+}
+
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <App />
+      <Root />
     </ErrorBoundary>
   </React.StrictMode>
 );

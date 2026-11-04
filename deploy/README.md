@@ -141,3 +141,8 @@ The dashboard is a progressive web app: it has a manifest, icons and a service w
   ```
   Ports 80 and 443 must be open in the security group. Then open `https://<ip-with-dashes>.sslip.io/` on the phone (for 65.2.122.123: `https://65-2-122-123.sslip.io/`),
   sign in, and choose menu -> **Install app**. The http address keeps working; the certificate renews itself, and `install.sh` and the auto-update keep the https block.
+
+## Phone layout
+On a screen narrower than 820 px the dashboard shows a separate phone layout (`client/src/mobile`): a bottom tab bar with Overview, Incidents, Risk, Services and More,
+cards and lists instead of the 2D/3D canvases, and a slide-up sheet per service. It reads the same live data; the desktop dashboard is unchanged.
+More -> "Open the full desktop view" switches to the desktop layout (it remembers the choice); add `?view=mobile` to the address to switch back.
