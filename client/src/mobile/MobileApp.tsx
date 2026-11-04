@@ -7,7 +7,7 @@ import { EnginesView } from '../components/EnginesView';
 import { RemoteConfigPanel } from '../components/RemoteConfigPanel';
 import { TrafficControlPanel } from '../components/TrafficControlPanel';
 import type { DependencyEdge, Incident, ServiceNode } from '../types';
-import { InstallApp } from '../components/InstallApp';
+import { InstallApp, InstallBanner } from '../components/InstallApp';
 import './mobile.css';
 
 /**
@@ -106,6 +106,7 @@ export default function MobileApp() {
         <button className="mob-icon" onClick={() => window.location.reload()} aria-label="Refresh"><RefreshCw size={18} /></button>
       </header>
 
+      <InstallBanner />
       <main className={`mob-body${tab === 'map' ? ' flush' : ''}`}>
         {tab === 'overview' && (
           <>

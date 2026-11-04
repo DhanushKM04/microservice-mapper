@@ -67,3 +67,10 @@
 .mob-two { flex: 1 1 42%; min-width: 120px; } .mob-two small { color: var(--color-text-dim, #6f757d); font-size: 12px; }
 .mob-row.col .mob-row-main small { white-space: normal; line-height: 1.35; }
 .mob-row.col .mob-row-main { flex: 1 1 100%; } .mob-row.col .mob-prob { margin-left: auto; } .mob-row.col .mob-row-main small { overflow: visible; }
+
+/* Install banner, shown once on a phone */
+.mob-install { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 14px 0; padding: 10px 10px 10px 14px; background: linear-gradient(135deg, #14233f, #111a2c); border: 1px solid rgba(138,180,255,.35); border-radius: 14px; }
+.mob-install-text { flex: 1; min-width: 0; display: flex; flex-direction: column; } .mob-install-text b { font-size: 14.5px; } .mob-install-text small { color: #a9b6d3; font-size: 12.5px; }
+.mob-install-btn { height: 36px; padding: 0 16px; display: inline-flex; align-items: center; border: 0; border-radius: 10px; background: #8ab4ff; color: #0a0b0d; font-weight: 650; font-size: 14px; text-decoration: none; }
+.mob-install-x { width: 30px; height: 30px; border: 0; background: transparent; color: #a9b6d3; font-size: 22px; line-height: 1; }
+.mob-install-steps { flex-basis: 100%; margin: 0; color: #c9d4ee; font-size: 13px; }
