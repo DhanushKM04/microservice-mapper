@@ -11,6 +11,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { resolveKeyPath, keyPathForOpenSSH } from '../util/platform.js';
 
 export interface HostConfig { ec2PublicIp?: string; sshUsername?: string; sshKeyPath?: string; displayName?: string; trafficBaseUrl?: string }
 
@@ -62,7 +63,11 @@ export interface ConsoleLink { id: string; label: string; url: string; kind: 'di
 export interface HostConsoles { targetId: string; displayName: string; ip: string; hasTunnels: boolean; tunnelUp: boolean; links: ConsoleLink[] }
 
 const sock = (t: string) => path.join(os.tmpdir(), `mapper-labs-${t}.sock`);
-const expand = (p: string) => p.replace(/^~(?=$|\/)/, os.homedir());
+const expand = (p: string) => resolveKeyPath(p);
+/** Deployed on a server, the tunnel ends sit on the server, so the links must point at the server's public name, not localhost. */
+const publicMode = () => ['1', 'true', 'yes', 'on'].includes((process.env.MAPPER_CONSOLES_PUBLIC ?? '').toLowerCase());
+const bindAddr = () => process.env.MAPPER_TUNNEL_BIND || '127.0.0.1';
+const knownHosts = path.join(os.tmpdir(), 'mapper-labs-known_hosts');
 const SAFE = /^[A-Za-z0-9._-]+$/;
 
 function run(cmd: string, args: string[], timeoutMs = 20_000): Promise<{ ok: boolean; out: string }> {
@@ -81,7 +86,8 @@ async function answers(url: string): Promise<boolean> {
 export class Consoles {
   constructor(private readonly hosts: () => Record<string, HostConfig>, private readonly appPortOf: (targetId: string) => number) {}
 
-  async list(): Promise<HostConsoles[]> {
+  async list(origin?: { host?: string; proto?: string }): Promise<HostConsoles[]> {
+    const base = publicMode() && origin?.host ? `${origin.proto === 'https' ? 'https' : 'http'}://${origin.host.replace(/:\d+$/, '')}` : 'http://localhost';
     const out: HostConsoles[] = [];
     for (const [targetId, h] of Object.entries(this.hosts())) {
       if (!h.ec2PublicIp || !SAFE.test(targetId)) continue;
@@ -90,7 +96,7 @@ export class Consoles {
       const links: ConsoleLink[] = [];
       for (const d of defs) {
         if (d.kind === 'direct') links.push({ id: d.id, label: d.label, kind: 'direct', ready: true, url: `http://${h.ec2PublicIp}:${d.port}${d.path ?? '/'}`, note: d.note });
-        else links.push({ id: d.id, label: d.label, kind: 'tunnel', ready: up, url: `http://localhost:${d.localPort}${d.path ?? ''}`, note: d.note });
+        else links.push({ id: d.id, label: d.label, kind: 'tunnel', ready: up, url: `${base}:${d.localPort}${d.path ?? ''}`, note: d.note });
       }
       out.push({ targetId, displayName: h.displayName ?? targetId, ip: h.ec2PublicIp, hasTunnels: defs.some((d) => d.kind === 'tunnel'), tunnelUp: up, links });
     }
@@ -104,7 +110,7 @@ export class Consoles {
     const tunnels = catalog(targetId, this.appPortOf(targetId)).filter((d): d is TunnelDef => d.kind === 'tunnel');
     if (tunnels.length === 0) return { ok: true, message: 'nothing to tunnel for this project' };
     const user = h.sshUsername ?? 'ubuntu';
-    const key = expand(h.sshKeyPath ?? '~/Downloads/sock-shop-key.pem');
+    const key = keyPathForOpenSSH(expand(h.sshKeyPath ?? '~/Downloads/sock-shop-key.pem'));
     if (!SAFE.test(user) || !/^[0-9.]+$/.test(h.ec2PublicIp)) return { ok: false, message: 'host settings look wrong' };
     if (!fs.existsSync(key)) return { ok: false, message: `ssh key not found: ${key}` };
 
@@ -112,8 +118,8 @@ export class Consoles {
     for (const t of tunnels) if (!(await portFree(t.localPort))) return { ok: false, message: `local port ${t.localPort} is taken by another program` };
 
     const args = ['-fN', '-M', '-S', sock(targetId), '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-o', 'BatchMode=yes',
-      '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=10', '-i', key];
-    for (const t of tunnels) args.push('-L', `127.0.0.1:${t.localPort}:127.0.0.1:${t.remotePort}`);
+      '-o', 'StrictHostKeyChecking=accept-new', '-o', `UserKnownHostsFile=${knownHosts}`, '-o', 'ConnectTimeout=10', '-i', key];
+    for (const t of tunnels) args.push('-L', `${bindAddr()}:${t.localPort}:127.0.0.1:${t.remotePort}`);
     args.push(`${user}@${h.ec2PublicIp}`);
     const r = await run('ssh', args, 25_000);
     if (!r.ok) return { ok: false, message: `ssh to ${h.ec2PublicIp} failed: ${r.out.split('\n').pop() || 'no answer'} (new public IP? update it in Edit project)` };

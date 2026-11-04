@@ -18,6 +18,6 @@ services:
     build: { context: ../.., dockerfile: deploy/docker/Dockerfile.web }
     restart: unless-stopped
     depends_on: [mapper-server]
-    ports: ["80:80"]
+    ports: ["80:80", "23000:23000", "23001:23001", "23100:23100", "29000:29000", "29001:29001", "29100:29100", "28100:28100", "28101:28101", "28102:28102"]
 volumes:
   mapper-data:

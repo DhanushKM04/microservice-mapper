@@ -11,6 +11,7 @@ in place: Stop, Actions → Instance settings → Change instance type, Start. 2
 2. **Security group** inbound rules:
    - TCP 80 from `0.0.0.0/0` (the dashboard, protected by a login)
    - TCP 22 from **your own IP only** (My IP), never 0.0.0.0/0
+   - TCP 23000, 23001, 23100, 28100, 28101, 28102, 29000, 29001, 29100 from your own IP (or the team's) for the **Consoles** page: Grafana, Prometheus and the **FaultLab** panel of each bench. Each is behind the same sign-in. Skip these and the Consoles links will not open.
    - Do **not** open 3001, 4400 or 5173. They are bound to 127.0.0.1 on purpose.
 3. Targets the mapper should watch (your benches) must allow SSH (22) **from this instance's Elastic IP**.
 
@@ -72,3 +73,12 @@ Nothing in the repo is tied to an account, region, IP or key name. On the new in
    `bash deploy/hosts.sh add shopflow <public-ip> ubuntu <name-of-the-pem>`. The target instances need port 22 open to this instance's Elastic IP and Docker running. `bash run/scripts/bench-host-setup.sh` prepares a bench host.
 4. `bash deploy/hosts.sh list` shows what is registered. The host list lives in the `mapper-data` Docker volume (or `server/data` for systemd), so move it with you by copying `remote_config.json`.
 Old IPs in the repo's `server/data/remote_config.json` belong to the previous account; the Docker install ignores them and starts clean.
+
+## Faults, Grafana and Prometheus (Consoles page) when deployed
+On the Consoles page press "Open tunnels" for a bench. The server opens an ssh tunnel to that bench (using the key in `~/.ssh/` or
+`deploy/docker/ssh/`) and starts the FaultLab panel on the bench if it is not running. The FaultLab, Grafana and Prometheus links then
+point at `http://<this-server>:<port>`, published by nginx behind the same sign-in (that is why those ports are in the security group).
+There you inject faults, start the bench's traffic, and watch the mapper detect them on its own pages. Checklist if a link does not open:
+1. the bench key is on the server and `bash deploy/hosts.sh list` shows the bench with the bench's current public IP (EC2 IPs change on stop/start);
+2. the bench's security group allows SSH (22) from this server's Elastic IP;
+3. the console ports above are open in this server's security group.

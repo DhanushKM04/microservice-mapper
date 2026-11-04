@@ -57,6 +57,7 @@ PORT=3001
 HOST=127.0.0.1
 MAPPER_ALLOWED_ORIGINS=${ORIGIN}
 MAPPER_TERMINAL=off
+MAPPER_CONSOLES_PUBLIC=1
 INGEST_TOKEN=${TOKEN}
 MAPPER_AUTH_USER=mapper
 MAPPER_AUTH_PASSWORD=${AUTH_PASS}
@@ -72,7 +73,7 @@ echo "== services"
 for f in mapper traffic-gen mapper-self; do
   sed -e "s#__APP_DIR__#${APP_DIR}#g" -e "s#__USER__#${RUN_USER}#g" "deploy/$f.service" | $SUDO tee /etc/systemd/system/$f.service >/dev/null
 done
-sed "s#__APP_DIR__#${APP_DIR}#g" deploy/nginx.conf | $SUDO tee /etc/nginx/sites-available/mapper >/dev/null
+{ sed "s#__APP_DIR__#${APP_DIR}#g" deploy/nginx.conf; bash deploy/console-proxies.sh 127.0.0.1; } | $SUDO tee /etc/nginx/sites-available/mapper >/dev/null
 $SUDO ln -sf /etc/nginx/sites-available/mapper /etc/nginx/sites-enabled/mapper
 $SUDO rm -f /etc/nginx/sites-enabled/default
 $SUDO chmod o+x "$(dirname "$APP_DIR")" 2>/dev/null || true
