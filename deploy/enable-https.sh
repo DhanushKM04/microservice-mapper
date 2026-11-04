@@ -18,5 +18,6 @@ bash "$APP_DIR/deploy/render-nginx.sh" && $SUDO systemctl reload nginx
 # the server must accept the new address as its own
 cur="$(grep '^MAPPER_ALLOWED_ORIGINS=' /etc/mapper.env | cut -d= -f2-)"
 case ",$cur," in *",https://$DOMAIN,"*) ;; *) $SUDO sed -i "s#^MAPPER_ALLOWED_ORIGINS=.*#MAPPER_ALLOWED_ORIGINS=${cur},https://$DOMAIN#" /etc/mapper.env;; esac
+grep -q '^MAPPER_HTTPS_HOST=' /etc/mapper.env && $SUDO sed -i "s#^MAPPER_HTTPS_HOST=.*#MAPPER_HTTPS_HOST=$DOMAIN#" /etc/mapper.env || echo "MAPPER_HTTPS_HOST=$DOMAIN" | $SUDO tee -a /etc/mapper.env >/dev/null
 $SUDO systemctl restart mapper
 echo; echo "HTTPS is on:  https://$DOMAIN/    (open it on the phone, then use 'Install app' / 'Add to Home Screen')"

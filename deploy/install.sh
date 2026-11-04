@@ -64,6 +64,7 @@ PORT=3001
 HOST=127.0.0.1
 MAPPER_ALLOWED_ORIGINS=${ORIGINS}
 MAPPER_TERMINAL=off
+${DOMAIN:+MAPPER_HTTPS_HOST=${DOMAIN}}
 MAPPER_CONSOLES_PUBLIC=1
 INGEST_TOKEN=${TOKEN}
 MAPPER_AUTH_USER=mapper
@@ -93,6 +94,15 @@ bash "$APP_DIR/deploy/enable-autoupdate.sh" || true
 echo "== waiting for the server"
 for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3001/login >/dev/null 2>&1 && break; sleep 2; done
 curl -fsS -o /dev/null -w "server answers: HTTP %{http_code}\n" http://127.0.0.1:3001/login || echo "server did not answer: journalctl -u mapper -n 50"
+
+# Secure address for installing the phone app (Android needs https). Free certificate, no domain needed; skipped if it fails or MAPPER_HTTPS=off.
+TRIED="$HOME/.mapper-https-tried"
+if [ "${MAPPER_HTTPS:-auto}" != off ] && [ -z "$DOMAIN" ] && [ "${ORIGIN#http://}" != "localhost" ] && [ -z "$(find "$TRIED" -mmin -1440 2>/dev/null)" ]; then
+  echo "== https (for installing the app on a phone)"
+  touch "$TRIED"   # one attempt a day at most, so a refusal never slows every update
+  bash "$APP_DIR/deploy/enable-https.sh" || echo "https was not enabled (the http address still works). Retry later: bash deploy/enable-https.sh"
+  DOMAIN="$(cat /etc/mapper-domain 2>/dev/null || true)"
+fi
 
 cat <<DONE
 

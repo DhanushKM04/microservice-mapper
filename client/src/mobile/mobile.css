@@ -62,3 +62,8 @@
 .mob-3d .scene-toolbar { top: auto; bottom: 10px; left: 8px; right: 8px; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
 .mob-3d .scene-pill-group { flex-direction: row; flex-wrap: wrap; max-width: 100%; }
 .mob-3d .scene-overview { width: auto; max-width: calc(100% - 84px); }
+
+.mob-seg.three { margin-bottom: 12px; } .mob-row.static { cursor: default; } .mob-row.static:active { background: #111317; }
+.mob-two { flex: 1 1 42%; min-width: 120px; } .mob-two small { color: var(--color-text-dim, #6f757d); font-size: 12px; }
+.mob-row.col .mob-row-main small { white-space: normal; line-height: 1.35; }
+.mob-row.col .mob-row-main { flex: 1 1 100%; } .mob-row.col .mob-prob { margin-left: auto; } .mob-row.col .mob-row-main small { overflow: visible; }

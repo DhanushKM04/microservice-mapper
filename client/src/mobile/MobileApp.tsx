@@ -15,6 +15,7 @@ import './mobile.css';
  * shows it as cards and lists with a bottom tab bar, instead of the 2D/3D canvases. The desktop dashboard is untouched.
  */
 type Tab = 'overview' | 'map' | 'incidents' | 'risk' | 'more';
+type Insight = 'risk' | 'links' | 'metrics';
 type Overlay = null | 'engines' | 'add' | 'traffic';
 const COLOR: Record<string, string> = { healthy: '#3ecf8e', degraded: '#e8a33d', critical: '#ef5f67', unknown: '#6b7079' };
 const pct = (v: number | null | undefined) => (typeof v === 'number' ? `${Math.round(v * 100)}%` : '–');
@@ -36,6 +37,7 @@ export default function MobileApp() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [overlay, setOverlay] = useState<Overlay>(null);
+  const [insight, setInsight] = useState<Insight>('risk');
   const [who, setWho] = useState<string | null>(null);
   const [version, setVersion] = useState<string | null>(null);
 
@@ -46,6 +48,7 @@ export default function MobileApp() {
   const mapNodes = useMemo(() => (project === 'ALL' ? nodes : nodes.filter((n) => (n.data as unknown as ServiceNode).project === project)), [nodes, project]);
   const mapEdges = useMemo(() => { const ids = new Set(mapNodes.map((n) => n.id)); return edges.filter((e) => ids.has(e.source) && ids.has(e.target)); }, [edges, mapNodes]);
   const links = useMemo(() => edges.map((e) => e.data as unknown as DependencyEdge), [edges]);
+  const shownLinks = useMemo(() => { const ids = new Set(services.map((x) => x.id)); return links.filter((l) => ids.has(l.source) && ids.has(l.target)); }, [links, services]);
   const counts = useMemo(() => {
     const c = { healthy: 0, degraded: 0, critical: 0, unknown: 0 };
     for (const s of services) c[s.status] = (c[s.status] ?? 0) + 1;
@@ -95,7 +98,7 @@ export default function MobileApp() {
   return (
     <div className="mob">
       <header className="mob-top">
-        <div className="mob-title"><b>Mapper</b><small>{tab === 'overview' ? 'Overview' : tab === 'map' ? 'Spatial view' : tab === 'incidents' ? 'Incidents' : tab === 'risk' ? 'Cascade risk' : 'More'}</small></div>
+        <div className="mob-title"><b>Mapper</b><small>{tab === 'overview' ? 'Overview' : tab === 'map' ? 'Spatial view' : tab === 'incidents' ? 'Incidents' : tab === 'risk' ? 'Insights' : 'More'}</small></div>
         <select className="mob-select" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
           <option value="ALL">All projects</option>
           {projects.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -136,13 +139,38 @@ export default function MobileApp() {
         )}
 
         {tab === 'risk' && (
-          risky.length === 0 ? <div className="mob-card"><b>No prediction yet</b><p>The cascade model needs a few readings.</p></div>
-            : <div className="mob-list">{risky.map((s) => (
-              <button className="mob-row col" key={s.id} onClick={() => setSelectedId(s.id)}>
-                <span className="mob-row-main"><b>{s.name}</b><small>{s.analytics?.cascadeVia ? `mostly via ${short(String(s.analytics.cascadeVia))}` : 'from its own state'}</small></span>
-                <span className="mob-prob" style={{ color: (s.analytics!.failureProbability ?? 0) >= 0.7 ? COLOR.critical : (s.analytics!.failureProbability ?? 0) >= 0.4 ? COLOR.degraded : COLOR.healthy }}>{pct(s.analytics!.failureProbability)}</span>
-                <Bar value={(s.analytics!.failureProbability ?? 0) * 100} color={barColor((s.analytics!.failureProbability ?? 0) * 100)} />
-              </button>))}</div>
+          <>
+            <div className="mob-seg three">{(['risk', 'links', 'metrics'] as const).map((k) => <button key={k} className={insight === k ? 'on' : ''} onClick={() => setInsight(k)}>{k === 'risk' ? 'Cascade risk' : k === 'links' ? 'Links' : 'Metrics'}</button>)}</div>
+            {insight === 'risk' && (
+              risky.length === 0 ? <div className="mob-card"><b>No prediction yet</b><p>The cascade model needs a few readings.</p></div>
+                : <div className="mob-list">{risky.map((s) => (
+                  <button className="mob-row col" key={s.id} onClick={() => setSelectedId(s.id)}>
+                    <span className="mob-row-main"><b>{s.name}</b><small>{s.analytics?.cascadeVia ? `mostly via ${short(String(s.analytics.cascadeVia))}` : 'from its own state'}</small></span>
+                    <span className="mob-prob" style={{ color: (s.analytics!.failureProbability ?? 0) >= 0.7 ? COLOR.critical : (s.analytics!.failureProbability ?? 0) >= 0.4 ? COLOR.degraded : COLOR.healthy }}>{pct(s.analytics!.failureProbability)}</span>
+                    <Bar value={(s.analytics!.failureProbability ?? 0) * 100} color={(s.analytics!.failureProbability ?? 0) >= 0.7 ? COLOR.critical : (s.analytics!.failureProbability ?? 0) >= 0.4 ? COLOR.degraded : COLOR.healthy} />
+                  </button>))}</div>
+            )}
+            {insight === 'links' && (
+              shownLinks.length === 0 ? <div className="mob-card"><b>No links yet</b><p>Calls between services appear once they are observed or declared.</p></div>
+                : <div className="mob-list">{shownLinks.map((l) => {
+                  const lat = l.metrics?.p95Latency ?? l.metrics?.latency; const err = l.metrics?.errorRate;
+                  return (
+                    <div className="mob-row col static" key={l.id}>
+                      <span className="mob-row-main"><b>{byId.get(l.source)?.name ?? short(l.source)} → {byId.get(l.target)?.name ?? short(l.target)}</b>
+                        <small>{l.type}{l.protocol ? ` · ${l.protocol}` : ''} · {l.observed && l.declared ? 'observed and declared' : l.observed ? 'observed' : 'declared'}{typeof lat === 'number' ? ` · ${Math.round(lat)} ms` : ''}{typeof err === 'number' ? ` · ${(err * 100).toFixed(1)}% errors` : ''}</small></span>
+                      <Chip status={(l as { status?: string }).status === 'failed' ? 'critical' : (l as { status?: string }).status === 'degraded' ? 'degraded' : l.observed ? 'healthy' : 'unknown'} />
+                    </div>);
+                })}</div>
+            )}
+            {insight === 'metrics' && (
+              <div className="mob-list">{shown.map((s) => (
+                <button className="mob-row col" key={s.id} onClick={() => setSelectedId(s.id)}>
+                  <span className="mob-row-main"><b>{s.name}</b><small>{s.project} · restarts {s.metadata?.restartCount ?? 0}{typeof s.metrics?.requestRate === 'number' ? ` · ${s.metrics.requestRate.toFixed(1)} req/s` : ''}{typeof s.metrics?.latencyP95 === 'number' ? ` · p95 ${Math.round(s.metrics.latencyP95)} ms` : ''}{typeof s.metrics?.errorRate === 'number' ? ` · ${(s.metrics.errorRate * 100).toFixed(1)}% errors` : ''}</small></span>
+                  <span className="mob-two"><small>CPU {(s.metrics?.cpuOfAllowance ?? s.metrics?.cpu ?? 0).toFixed(0)}%</small><Bar value={s.metrics?.cpuOfAllowance ?? s.metrics?.cpu ?? 0} color={barColor(s.metrics?.cpuOfAllowance ?? s.metrics?.cpu ?? 0)} /></span>
+                  <span className="mob-two"><small>Memory {(s.metrics?.memoryPercent ?? 0).toFixed(0)}%</small><Bar value={s.metrics?.memoryPercent ?? 0} color={barColor(s.metrics?.memoryPercent ?? 0)} /></span>
+                </button>))}</div>
+            )}
+          </>
         )}
 
         {tab === 'map' && (
@@ -184,7 +212,7 @@ export default function MobileApp() {
       )}
 
       <nav className="mob-tabs" aria-label="Sections">
-        {([['overview', Gauge, 'Overview'], ['map', Box, '3D'], ['incidents', AlertTriangle, 'Incidents'], ['risk', ShieldAlert, 'Risk'], ['more', MoreHorizontal, 'More']] as const).map(([k, Icon, label]) => (
+        {([['overview', Gauge, 'Overview'], ['map', Box, '3D'], ['incidents', AlertTriangle, 'Incidents'], ['risk', ShieldAlert, 'Insights'], ['more', MoreHorizontal, 'More']] as const).map(([k, Icon, label]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} aria-current={tab === k}>
             <Icon size={20} />{label}{k === 'incidents' && active.length > 0 ? <em>{active.length}</em> : null}
           </button>
@@ -196,7 +224,7 @@ export default function MobileApp() {
 
 function Tools({ onOverlay }: { onOverlay: (o: Overlay) => void }) {
   const { mode, change, busy } = useEngineMode();
-  const pages: [string, string][] = [['Telemetry', 'Telemetry'], ['Traces', 'TRACES'], ['Dependencies', 'Dependencies'], ['Analytics', 'Analytics'], ['Architecture', 'Architecture'], ['Experiments', 'EXPERIMENTS']];
+  const pages: [string, string][] = [['Traces', 'TRACES'], ['Architecture', 'Architecture'], ['Experiments', 'EXPERIMENTS']];
   const open = (tab: string) => { try { localStorage.setItem('mm.view', 'desktop'); } catch { /* ignore */ } window.location.assign(`/?tab=${encodeURIComponent(tab)}`); };
   return (
     <>
@@ -211,8 +239,8 @@ function Tools({ onOverlay }: { onOverlay: (o: Overlay) => void }) {
         <button className="mob-btn" onClick={() => onOverlay('add')}>Add a project (upload .pem)</button>
         <button className="mob-btn ghost" onClick={() => onOverlay('traffic')}>Traffic generator</button>
       </div>
-      <h3 className="mob-h">More pages</h3>
-      <div className="mob-card"><div className="mob-links">{pages.map(([label, tab]) => <a key={tab} href={`/?tab=${encodeURIComponent(tab)}`} onClick={(e) => { e.preventDefault(); open(tab); }}>{label}</a>)}</div><small>These open in the full dashboard layout; Settings → Layout brings the phone layout back.</small></div>
+      <h3 className="mob-h">Wide pages</h3>
+      <div className="mob-card"><div className="mob-links">{pages.map(([label, tab]) => <a key={tab} href={`/?tab=${encodeURIComponent(tab)}`} onClick={(e) => { e.preventDefault(); open(tab); }}>{label}</a>)}</div><small>These are wide diagrams and tables. They open in the full dashboard layout and read best with the phone turned sideways; Settings → Layout brings the phone layout back.</small></div>
     </>
   );
 }
