@@ -7,6 +7,9 @@ APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_USER="${SUDO_USER:-$USER}"
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
 
+. "$APP_DIR/deploy/lib.sh"
+echo "== disk"
+free_disk
 echo "== memory check"
 MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 echo "RAM: ${MEM_MB} MB"
