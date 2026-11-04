@@ -2,7 +2,7 @@
 'use strict';
 /**
  * Lets the mapper map itself. The server that runs the mapper has no Docker: its parts are systemd services
- * (nginx, the sign-in service, the mapper, the traffic generator). This collector reads their state from systemd and posts it to the
+ * (nginx, the mapper, the traffic generator). This collector reads their state from systemd and posts it to the
  * mapper's own /api/ingest, the same way the remote collector does for a Docker host, as the project "mapper".
  *
  *   node deploy/self-collector.cjs          (run by the mapper-self systemd unit; needs INGEST_TOKEN from /etc/mapper.env)
@@ -21,12 +21,11 @@ const IP = process.env.SELF_PUBLIC_IP || '';
 // name -> [systemd unit, type, port]
 const SERVICES = {
   nginx: ['nginx.service', 'gateway', 80],
-  'mapper-auth': ['mapper-auth.service', 'service', 3099],
   mapper: ['mapper.service', 'service', 3001],
   'traffic-gen': ['traffic-gen.service', 'service', 4400],
 };
 // who calls whom, from deploy/nginx.conf and the mapper itself
-const LINKS = [['nginx', 'mapper-auth'], ['nginx', 'mapper'], ['mapper', 'traffic-gen']];
+const LINKS = [['nginx', 'mapper'], ['mapper', 'traffic-gen']];
 
 const prev = new Map();
 const cores = Math.max(1, require('node:os').cpus().length);
