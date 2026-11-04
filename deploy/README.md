@@ -35,13 +35,13 @@ Then add or edit the hosts in the dashboard with key path `~/.ssh/sock-shop-key.
 ## How it is secured
 | Layer | What it does |
 |---|---|
-| nginx | the only public listener; HTTP basic auth on everything except `/api/ingest` |
+| nginx | the only public listener; sign-in page (cookie session) on everything except `/api/ingest`; the server also checks the session on every `/api` call and WebSocket; Sign out button in the top bar |
 | mapper | listens on 127.0.0.1 only; refuses foreign Origin/Host; `MAPPER_ALLOWED_ORIGINS` holds your public URL |
 | terminal | `MAPPER_TERMINAL=off`: no shell is exposed over the web |
 | ingest | `/api/ingest` needs `INGEST_TOKEN` (random, in `/etc/mapper.env`) |
 | IMDSv2 | already required on your instance, so the metadata service is not reachable from a request forgery |
 
-Basic auth over plain HTTP sends the password unencrypted. For real use put a domain on the Elastic IP and run
+Sign-in over plain HTTP sends the password unencrypted. For real use put a domain on the Elastic IP and run
 `sudo apt install certbot python3-certbot-nginx && sudo certbot --nginx -d your.domain`, then set
 `MAPPER_PUBLIC_ORIGIN=https://your.domain` and re-run `bash deploy/install.sh` (the dashboard switches to `wss://` by itself).
 
@@ -50,6 +50,6 @@ Basic auth over plain HTTP sends the password unencrypted. For real use put a do
 journalctl -u mapper -f              # server log
 systemctl status mapper traffic-gen nginx
 git pull && bash deploy/install.sh   # update
-sudo htpasswd /etc/nginx/mapper.htpasswd mapper   # change the password
+sudo nano /etc/mapper.env && sudo systemctl restart mapper   # change MAPPER_AUTH_PASSWORD (signs everyone out)
 ```
 Data (hosts, history) lives in `server/data` and survives restarts. Back it up before terminating the instance.
