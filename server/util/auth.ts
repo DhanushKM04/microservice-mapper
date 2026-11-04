@@ -64,6 +64,15 @@ export function mountAuth(app: Express) {
   const loginHtml = () => fs.readFileSync(path.join(here, '..', 'auth', 'login.html'), 'utf8');
   const failures = new Map<string, { n: number; reset: number }>();
 
+  // Which commit is running here. Public on purpose (a short hash and a time) so CI and the dashboard can compare it with git.
+  app.get('/version', (_req, res) => {
+    const file = path.join(process.cwd(), '..', 'VERSION');
+    try {
+      const version = fs.readFileSync(file, 'utf8').trim() || 'unknown';
+      res.json({ version, deployedAt: fs.statSync(file).mtime.toISOString() });
+    } catch { res.json({ version: 'unknown', deployedAt: null }); }
+  });
+
   app.get('/login', (req, res) => {
     if (authEnabled() && sessionValid(req.headers.cookie)) return res.redirect('/');
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'");

@@ -13,6 +13,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Deploy even if the server already runs this commit'
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-cd-${{ github.ref }}
@@ -65,8 +70,23 @@ jobs:
         run: |
           if [ -n "$HOST" ] && [ -n "$KEY" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"
           else echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "::notice::EC2_HOST / EC2_SSH_KEY are not set, so nothing was deployed (tests passed)."; fi
-      - name: Set up ssh
+      - name: Ask the server which commit it runs
+        id: running
         if: steps.gate.outputs.enabled == 'true'
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          now=$(curl -s -m 10 "http://$HOST/version" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+          echo "server runs: ${now:-unreachable}"
+          echo "git main is: $GITHUB_SHA"
+          if [ "$now" = "$GITHUB_SHA" ] && [ "$FORCE" != "true" ]; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"; echo "::notice::The server already runs $GITHUB_SHA. Nothing to deploy."
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"; echo "::notice::Server runs ${now:-nothing known}; updating it to $GITHUB_SHA."
+          fi
+      - name: Set up ssh
+        if: steps.gate.outputs.enabled == 'true' && steps.running.outputs.needed == 'true'
         env:
           HOST: ${{ secrets.EC2_HOST }}
           KEY: ${{ secrets.EC2_SSH_KEY }}
@@ -75,18 +95,19 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H -T 15 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
       - name: Copy the code to the server
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.enabled == 'true' && steps.running.outputs.needed == 'true'
         env:
           HOST: ${{ secrets.EC2_HOST }}
           USER_: ${{ secrets.EC2_USER || 'ubuntu' }}
         run: |
+          printf '%s\n' "$GITHUB_SHA" > VERSION
           rsync -az -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new" \
             --exclude .git --exclude .github --exclude node_modules --exclude .venv --exclude /server/data \
             --exclude /client/dist --exclude /docs --exclude /report --exclude /paper --exclude /unused --exclude /v2 \
             --exclude /wiki --exclude /graphs --exclude /test-subjects --exclude /run/recorded-runs --exclude /deploy/docker/ssh \
             ./ "$USER_@$HOST:~/microservice-mapper/"
       - name: Install, restart and self-test on the server
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.enabled == 'true' && steps.running.outputs.needed == 'true'
         env:
           HOST: ${{ secrets.EC2_HOST }}
           USER_: ${{ secrets.EC2_USER || 'ubuntu' }}
@@ -94,14 +115,15 @@ jobs:
         run: |
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "$USER_@$HOST" \
             "cd ~/microservice-mapper && MAPPER_PASSWORD='$MAPPER_PASSWORD' bash deploy/install.sh && bash deploy/check.sh"
-      - name: Public smoke test
+      - name: Verify the server now runs this commit
         if: steps.gate.outputs.enabled == 'true'
         env:
           HOST: ${{ secrets.EC2_HOST }}
         run: |
-          for i in 1 2 3 4 5 6; do
+          for i in $(seq 1 24); do
+            now=$(curl -s -m 10 "http://$HOST/version" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
             code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://$HOST/login" || true)
-            [ "$code" = 200 ] && { echo "sign-in page answers (HTTP 200)"; exit 0; }
-            sleep 5
+            if [ "$now" = "$GITHUB_SHA" ] && [ "$code" = 200 ]; then echo "server runs $now and the sign-in page answers (HTTP 200)"; exit 0; fi
+            sleep 10
           done
-          echo "::error::the sign-in page did not answer on http://$HOST/login"; exit 1
+          echo "::error::the server reports '${now:-nothing}' instead of $GITHUB_SHA (login HTTP ${code:-none})"; exit 1

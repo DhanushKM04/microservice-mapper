@@ -31,6 +31,7 @@ sync_to_origin() {  # $1 = branch; shallow, sparse, keeps untracked files (node_
   git checkout -q -f -B "$branch" "origin/$branch" 2>/dev/null || git checkout -q -f -B "$branch" FETCH_HEAD
   git reset -q --hard "origin/$branch" 2>/dev/null || git reset -q --hard FETCH_HEAD
   restore_data
+  git rev-parse HEAD > "$APP_DIR/VERSION"
   echo "now at: $(git log --oneline -1)"
 }
 

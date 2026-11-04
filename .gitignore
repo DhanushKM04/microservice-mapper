@@ -52,3 +52,6 @@ paper/bibtex.log
 # Deployment secrets
 deploy/docker/mapper.env
 deploy/docker/ssh/
+
+# written by the deploy (which commit is running)
+/VERSION

@@ -79,6 +79,10 @@ export function TopBar({ status, targets, isConnected, lastUpdate, selectedProje
     fetch('/auth/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null))
       .then((j) => setSignedInAs(j?.enabled && j.user ? String(j.user) : null)).catch(() => setSignedInAs(null));
   }, []);
+  const [deployed, setDeployed] = useState<string | null>(null);
+  useEffect(() => {
+    fetch('/version').then((r) => (r.ok ? r.json() : null)).then((j) => setDeployed(j?.version && j.version !== 'unknown' ? String(j.version).slice(0, 7) : null)).catch(() => setDeployed(null));
+  }, []);
   const signOut = async () => {
     try { await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }); } finally { window.location.replace('/login'); }
   };
@@ -149,6 +153,7 @@ export function TopBar({ status, targets, isConnected, lastUpdate, selectedProje
             <Settings2 size={16} strokeWidth={1.75} />
           </button>
         )}
+        {deployed && <span title="The commit this server is running (matches git)" style={{ fontSize: 11, color: 'var(--color-text-dim)', fontVariantNumeric: 'tabular-nums', padding: '0 6px' }}>{deployed}</span>}
         {signedInAs && (
           <button className="mm-icon-btn" onClick={signOut} title={`Sign out (${signedInAs})`} aria-label="Sign out">
             <LogOut size={16} strokeWidth={1.75} />

@@ -15,7 +15,7 @@ fi
 git remote get-url origin >/dev/null 2>&1 || git remote add origin "${MAPPER_REPO_URL:-$REPO_URL}"
 if ! git_a fetch -q --depth 1 origin "$BRANCH" 2>"$STATE/fetch.err"; then log "cannot reach GitHub ($(tail -1 "$STATE/fetch.err")); will retry"; exit 0; fi
 remote="$(git rev-parse FETCH_HEAD)"
-[ "$(cat "$STATE/last-ok" 2>/dev/null)" = "$remote" ] && { log "up to date ($remote)"; exit 0; }
+{ [ "$(cat "$STATE/last-ok" 2>/dev/null)" = "$remote" ] || [ "$(cat "$APP_DIR/VERSION" 2>/dev/null)" = "$remote" ]; } && { log "up to date ($remote)"; exit 0; }
 [ "$(cat "$STATE/last-failed" 2>/dev/null)" = "$remote" ] && { log "skipping $remote: it failed before; waiting for a newer commit"; exit 0; }
 log "updating to $remote"
 free_disk && sync_to_origin "$BRANCH" && eval "${MAPPER_UPDATE_CMD:-bash deploy/install.sh && bash deploy/check.sh}"
