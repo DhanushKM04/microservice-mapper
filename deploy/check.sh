@@ -4,6 +4,8 @@
 bad=0; ok() { echo "  ok    $*"; }; no() { echo "  FAIL  $*"; bad=1; }; note() { echo "  note  $*"; }
 echo "== services"
 for s in mapper traffic-gen mapper-self nginx; do systemctl is-active --quiet "$s" && ok "$s running" || no "$s not running (journalctl -u $s -n 30)"; done
+systemctl is-active --quiet mapper-autoupdate.timer && ok "auto-update timer on (checks GitHub every 10 min and at boot)" || note "auto-update timer is off"
+[ -s "$TOKEN_FILE" ] || [ -d "$APP_DIR/.git" ] && ok "git access for auto-update configured" || note "auto-update needs GitHub access once: GITHUB_TOKEN=... bash deploy/setup-git.sh"
 echo "== sign-in"
 c=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/login);       [ "$c" = 200 ] && ok "login page (HTTP 200)" || no "login page HTTP $c"
 c=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/graph);   [ "$c" = 401 ] && ok "API refuses visitors who are not signed in" || no "API answered HTTP $c without sign-in (expected 401)"

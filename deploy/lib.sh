@@ -27,9 +27,18 @@ sync_to_origin() {  # $1 = branch; shallow, sparse, keeps untracked files (node_
   save_data
   git sparse-checkout init --no-cone >/dev/null 2>&1 || true
   git sparse-checkout set --no-cone "${SPARSE[@]}"
-  git fetch --depth 1 origin "$branch"
+  git_a fetch --depth 1 origin "$branch"
   git checkout -q -f -B "$branch" "origin/$branch" 2>/dev/null || git checkout -q -f -B "$branch" FETCH_HEAD
   git reset -q --hard "origin/$branch" 2>/dev/null || git reset -q --hard FETCH_HEAD
   restore_data
   echo "now at: $(git log --oneline -1)"
 }
+
+# Read access to the private repo for unattended updates: a token file (set by setup-git.sh), or a deploy key (ssh remote).
+TOKEN_FILE="${MAPPER_TOKEN_FILE:-$HOME/.mapper-github-token}"
+git_auth() {   # prints git -c options that authenticate https://github.com without storing the token in .git/config
+  if [ -s "$TOKEN_FILE" ]; then
+    printf -- '-c\nhttp.https://github.com/.extraheader=AUTHORIZATION: basic %s\n' "$(printf 'x-access-token:%s' "$(cat "$TOKEN_FILE")" | base64 -w0)"
+  fi
+}
+git_a() { local a=(); while IFS= read -r l; do [ -n "$l" ] && a+=("$l"); done < <(git_auth); git "${a[@]}" "$@"; }

@@ -1,0 +1,11 @@
+[Unit]
+Description=Update Microservice Mapper from GitHub when main has changed
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+Environment=HOME=__HOME__
+ExecStart=/usr/bin/bash __APP_DIR__/deploy/autoupdate.sh
+TimeoutStartSec=1800

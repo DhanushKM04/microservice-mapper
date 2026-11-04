@@ -9,7 +9,8 @@ set -euo pipefail
 REPO="royson-salis-18/microservice-mapper"; BRANCH="${MAPPER_BRANCH:-main}"
 cd "$APP_DIR"
 if [ -n "${GITHUB_TOKEN:-}" ]; then
-  URL="https://x-access-token:${GITHUB_TOKEN}@github.com/${REPO}.git"
+  umask 077; printf '%s' "$GITHUB_TOKEN" > "$TOKEN_FILE"; chmod 600 "$TOKEN_FILE"   # never put in .git/config or the command line history of later runs
+  URL="https://github.com/${REPO}.git"
 else
   KEY="$HOME/.ssh/mapper_deploy_key"; mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"
   [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C "mapper-server-deploy" -f "$KEY"
@@ -33,4 +34,6 @@ fi
 git remote remove origin 2>/dev/null || true
 git remote add origin "$URL"
 sync_to_origin "$BRANCH"
-echo; echo "Done. From now on:  cd ~/microservice-mapper && bash deploy/update.sh"
+bash "$APP_DIR/deploy/enable-autoupdate.sh"
+echo; echo "Done. The server now checks GitHub every 10 minutes and after every boot, and updates itself when main has changed."
+echo "Manual update any time:  cd ~/microservice-mapper && bash deploy/update.sh"

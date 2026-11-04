@@ -116,3 +116,18 @@ One-time setup, in GitHub -> repo -> Settings -> Secrets and variables -> Action
 Until `EC2_HOST` and `EC2_SSH_KEY` exist the workflow still runs the tests and simply skips the deploy. The server's security group must allow SSH (22) from GitHub's runners (they use changing addresses, so 22 stays open to `0.0.0.0/0`, key-only).
 A brand-new AWS server needs no manual install: create an Ubuntu instance, open the ports, change the two secrets, run the workflow (Actions -> CI-CD -> Run workflow).
 To deploy by hand instead: Actions -> CI-CD -> Run workflow, or `bash deploy/update.sh` on the server.
+
+## The server updates itself (pull-based CD)
+Whenever the instance is on, a systemd timer (`mapper-autoupdate.timer`) checks GitHub two minutes after boot and then every 10 minutes.
+If `main` is the commit already running it does nothing; if not, it pulls, rebuilds, restarts and self-tests (`deploy/autoupdate.sh`). A commit that fails
+to deploy is not retried until a newer commit arrives. Log: `journalctl -u mapper-autoupdate -n 40`. This works even when the instance was stopped for days,
+and needs no secrets in GitHub Actions (the push-based deploy in `ci-cd.yml` is optional on top).
+
+One-time setup on the server, so it may read the private repo (a fine-grained token: GitHub -> Settings -> Developer settings -> Fine-grained tokens ->
+repository `royson-salis-18/microservice-mapper` -> permission "Contents: Read-only"; the token only ever goes onto the server):
+```bash
+cd ~/microservice-mapper
+GITHUB_TOKEN=<the token> bash deploy/setup-git.sh     # stores it in ~/.mapper-github-token (mode 600) and switches the timer on
+bash deploy/check.sh                                   # shows "auto-update timer on"
+```
+`deploy/install.sh` installs the timer too, so it is on after every install; it just needs the token once to be able to fetch.
