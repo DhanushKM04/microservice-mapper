@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { ServiceNode, DependencyEdge } from '../types';
 import { MiniChart } from './MiniChart';
-import { X, Router, Database, Layers, Rows3, Monitor, Box, Cpu, Globe, ArrowDown, ArrowUp, TriangleAlert } from 'lucide-react';
+import { X, ChevronsRight, ChevronsLeft, Router, Database, Layers, Rows3, Monitor, Box, Cpu, Globe, ArrowDown, ArrowUp, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useMetrics } from '../hooks/useMetrics';
 
@@ -102,6 +102,11 @@ const formatBytes = (bytes: number) => {
 
 export function InspectionPanel({ node, edges, onClose }: InspectionPanelProps) {
   const [timeRange, setTimeRange] = useState('15m');
+  // Minimise keeps the selection (the node stays highlighted in 2D and 3D) and just gives the canvas the space back.
+  // It remembers WHICH service was minimised, so picking another service opens the panel again.
+  const [collapsedFor, setCollapsedFor] = useState<string | null>(null);
+  const collapsed = !!node && collapsedFor === node.id;
+  const setCollapsed = (v: boolean) => setCollapsedFor(v && node ? node.id : null);
   const { data: metrics } = useMetrics(node?.id || null, timeRange);
 
   const upstreams = node ? edges.filter(e => e.target === node.id) : [];
@@ -114,6 +119,21 @@ export function InspectionPanel({ node, edges, onClose }: InspectionPanelProps) 
   const TypeIcon = typeIcons[node.type] || Box;
   const isCascade = upstreams.some(e => e.status === 'failed');
   const problemColor = node.status === 'critical' ? 'var(--color-critical)' : 'var(--color-degraded)';
+
+  if (collapsed) {
+    return (
+      <div style={{ width: '44px', flexShrink: 0, background: 'var(--color-bg-panel)', borderLeft: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '10px 0', height: '100%', fontFamily: 'var(--font-family)' }}>
+        <button onClick={() => setCollapsed(false)} className="mm-icon-btn" title={`Show details for ${node.name}`} aria-label="Expand details panel">
+          <ChevronsLeft size={16} strokeWidth={1.75} />
+        </button>
+        <i className="mm-dot" style={{ background: sColor }} />
+        <div style={{ writingMode: 'vertical-rl', fontSize: '13px', fontWeight: 600, color: 'var(--color-text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, minHeight: 0 }} title={node.name}>{node.name}</div>
+        <button onClick={onClose} className="mm-icon-btn" title="Deselect" aria-label="Close and deselect">
+          <X size={16} strokeWidth={1.75} />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div style={{
@@ -156,9 +176,14 @@ export function InspectionPanel({ node, edges, onClose }: InspectionPanelProps) 
             {sentence(node.status)}
           </span>
         </div>
-        <button onClick={onClose} className="mm-icon-btn" title="Close" aria-label="Close">
-          <X size={16} strokeWidth={1.75} />
-        </button>
+        <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+          <button onClick={() => setCollapsed(true)} className="mm-icon-btn" title="Minimise (keeps the selection)" aria-label="Minimise">
+            <ChevronsRight size={16} strokeWidth={1.75} />
+          </button>
+          <button onClick={onClose} className="mm-icon-btn" title="Close and deselect" aria-label="Close">
+            <X size={16} strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
 
       <div className="scroll-container" style={{ overflowY: 'auto', flex: 1 }}>
