@@ -98,3 +98,21 @@ cd ~/microservice-mapper && bash deploy/update.sh      # add MAPPER_PASSWORD=...
 `update.sh` frees disk space (and stops if under 700 MB is free), pulls the latest code, rebuilds, restarts, and runs `bash deploy/check.sh`,
 a self-test that reports services, sign-in, the public ports, disk, bench keys and bench reachability as ok / FAIL lines. Run `bash deploy/check.sh` alone any time.
 Without a checkout you can still push code from your Mac with rsync (see the earlier steps).
+
+## Fully automatic: CI/CD with GitHub Actions
+`.github/workflows/ci-cd.yml` runs on every push and pull request: type-check, dashboard build, the 345 unit tests and a shell check of the deploy scripts.
+When those pass on a push to `main` it also **deploys to the server by itself**: copies the code over ssh (keeping the server's data), runs `deploy/install.sh`
+(which installs anything missing, rebuilds and restarts), runs `deploy/check.sh`, then checks the public sign-in page. No git login on the server is needed.
+
+One-time setup, in GitHub -> repo -> Settings -> Secrets and variables -> Actions -> New repository secret:
+
+| Secret | Value |
+|---|---|
+| `EC2_HOST` | the server's public IP or DNS name (use an Elastic IP so it never changes) |
+| `EC2_SSH_KEY` | the full text of the `.pem` that logs in to the server (paste the file's contents into the secret; never commit it) |
+| `EC2_USER` | optional, default `ubuntu` |
+| `MAPPER_PASSWORD` | optional; without it the existing sign-in password is kept (do not use a single quote in it) |
+
+Until `EC2_HOST` and `EC2_SSH_KEY` exist the workflow still runs the tests and simply skips the deploy. The server's security group must allow SSH (22) from GitHub's runners (they use changing addresses, so 22 stays open to `0.0.0.0/0`, key-only).
+A brand-new AWS server needs no manual install: create an Ubuntu instance, open the ports, change the two secrets, run the workflow (Actions -> CI-CD -> Run workflow).
+To deploy by hand instead: Actions -> CI-CD -> Run workflow, or `bash deploy/update.sh` on the server.

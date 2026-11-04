@@ -1,0 +1,107 @@
+# CI on every push and pull request; CD to the EC2 server on every push to main (once the secrets below exist).
+#
+# One-time setup (GitHub: repo -> Settings -> Secrets and variables -> Actions -> New repository secret):
+#   EC2_HOST       the server's public IP or DNS name, e.g. 65.2.122.123 (use an Elastic IP so it never changes)
+#   EC2_SSH_KEY    the full text of the private key (.pem) that logs in to that server
+#   EC2_USER       optional, defaults to ubuntu
+#   MAPPER_PASSWORD  optional, sets the sign-in password on every deploy (otherwise the existing one is kept)
+# Moving to another AWS account = change EC2_HOST and EC2_SSH_KEY. Nothing else.
+name: CI-CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix server
+          npm ci --prefix client
+          npm ci --prefix traffic-gen
+      - name: Type-check the server
+        run: npx tsc --noEmit -p server
+      - name: Build the dashboard (type-checks the client)
+        run: npm run build
+      - name: Unit tests
+        run: npm test
+      - name: Deploy scripts are valid shell
+        run: for f in deploy/*.sh deploy/docker/*.sh run/scripts/*.sh; do bash -n "$f"; done
+
+  deploy:
+    name: Deploy to EC2
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Are the deploy secrets set?
+        id: gate
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+          KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [ -n "$HOST" ] && [ -n "$KEY" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "::notice::EC2_HOST / EC2_SSH_KEY are not set, so nothing was deployed (tests passed)."; fi
+      - name: Set up ssh
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+          KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H -T 15 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+      - name: Copy the code to the server
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+          USER_: ${{ secrets.EC2_USER || 'ubuntu' }}
+        run: |
+          rsync -az -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new" \
+            --exclude .git --exclude .github --exclude node_modules --exclude .venv --exclude /server/data \
+            --exclude /client/dist --exclude /docs --exclude /report --exclude /paper --exclude /unused --exclude /v2 \
+            --exclude /wiki --exclude /graphs --exclude /test-subjects --exclude /run/recorded-runs --exclude /deploy/docker/ssh \
+            ./ "$USER_@$HOST:~/microservice-mapper/"
+      - name: Install, restart and self-test on the server
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+          USER_: ${{ secrets.EC2_USER || 'ubuntu' }}
+          MAPPER_PASSWORD: ${{ secrets.MAPPER_PASSWORD }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "$USER_@$HOST" \
+            "cd ~/microservice-mapper && MAPPER_PASSWORD='$MAPPER_PASSWORD' bash deploy/install.sh && bash deploy/check.sh"
+      - name: Public smoke test
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://$HOST/login" || true)
+            [ "$code" = 200 ] && { echo "sign-in page answers (HTTP 200)"; exit 0; }
+            sleep 5
+          done
+          echo "::error::the sign-in page did not answer on http://$HOST/login"; exit 1
