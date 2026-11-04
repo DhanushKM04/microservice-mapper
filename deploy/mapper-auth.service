@@ -1,0 +1,14 @@
+[Unit]
+Description=Microservice Mapper sign-in service
+After=network.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__APP_DIR__
+ExecStart=/usr/bin/env node deploy/auth.cjs serve
+Restart=always
+RestartSec=2
+MemoryMax=60M
+
+[Install]
+WantedBy=multi-user.target

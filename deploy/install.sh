@@ -55,17 +55,19 @@ ENV
 $SUDO chmod 640 /etc/mapper.env; $SUDO chgrp "$RUN_USER" /etc/mapper.env 2>/dev/null || true
 
 PASS=""
+# The sign-in page checks /etc/mapper-auth.json (scrypt hash, written by deploy/auth.cjs).
 if [ -n "${MAPPER_PASSWORD:-}" ]; then
-  # a fixed password you choose:  MAPPER_PASSWORD=yourpass bash deploy/install.sh   (set again on every run)
-  PASS="$MAPPER_PASSWORD"
-  $SUDO htpasswd -bc /etc/nginx/mapper.htpasswd mapper "$PASS" >/dev/null
-elif [ ! -f /etc/nginx/mapper.htpasswd ]; then
+  PASS="$MAPPER_PASSWORD"                              # a fixed password you choose: MAPPER_PASSWORD=yourpass bash deploy/install.sh
+elif [ ! -f /etc/mapper-auth.json ]; then
   PASS="$(openssl rand -base64 15 | tr -d '/+=' | cut -c1-16)"
-  $SUDO htpasswd -bc /etc/nginx/mapper.htpasswd mapper "$PASS" >/dev/null
 fi
+if [ -n "$PASS" ]; then
+  $SUDO node "$APP_DIR/deploy/auth.cjs" set-password "$PASS" mapper
+fi
+$SUDO chown "$RUN_USER" /etc/mapper-auth.json 2>/dev/null || true
 
 echo "== services"
-for f in mapper traffic-gen; do
+for f in mapper traffic-gen mapper-auth; do
   sed -e "s#__APP_DIR__#${APP_DIR}#g" -e "s#__USER__#${RUN_USER}#g" "deploy/$f.service" | $SUDO tee /etc/systemd/system/$f.service >/dev/null
 done
 sed "s#__APP_DIR__#${APP_DIR}#g" deploy/nginx.conf | $SUDO tee /etc/nginx/sites-available/mapper >/dev/null
@@ -74,8 +76,8 @@ $SUDO rm -f /etc/nginx/sites-enabled/default
 $SUDO chmod o+x "$(dirname "$APP_DIR")" 2>/dev/null || true
 $SUDO nginx -t
 $SUDO systemctl daemon-reload
-$SUDO systemctl enable --now mapper traffic-gen
-$SUDO systemctl restart mapper traffic-gen nginx
+$SUDO systemctl enable --now mapper traffic-gen mapper-auth
+$SUDO systemctl restart mapper traffic-gen mapper-auth nginx
 $SUDO systemctl enable nginx
 
 echo "== waiting for the server"
@@ -85,8 +87,8 @@ curl -fsS -o /dev/null -w "server answers: HTTP %{http_code}\n" http://127.0.0.1
 cat <<DONE
 
 Done.  Open:  ${ORIGIN}/
-  login: mapper / ${PASS:-(unchanged, set earlier; reset with: sudo htpasswd /etc/nginx/mapper.htpasswd mapper)}
+  login: mapper / ${PASS:-(unchanged, set earlier; set a new one with: sudo node deploy/auth.cjs set-password <password>)}
   collector token (INGEST_TOKEN): see /etc/mapper.env
-Logs: journalctl -u mapper -f      Status: systemctl status mapper traffic-gen nginx
+Logs: journalctl -u mapper -f      Status: systemctl status mapper traffic-gen mapper-auth nginx
 Next: copy your sock-shop-key.pem to ~/.ssh/ ON THE SERVER (chmod 600) and set the key path in the Hosts page.
 DONE
