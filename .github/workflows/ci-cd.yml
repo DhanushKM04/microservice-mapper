@@ -45,7 +45,7 @@ jobs:
           npm ci --prefix client
           npm ci --prefix traffic-gen
       - name: Type-check the server
-        run: npx tsc --noEmit -p server
+        run: cd server && npx tsc --noEmit
       - name: Build the dashboard (type-checks the client)
         run: npm run build
       - name: Unit tests
