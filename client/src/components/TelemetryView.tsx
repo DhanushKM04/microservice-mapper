@@ -17,6 +17,12 @@ function HistoryChart({ label, values, unit, color, floor, height = 96, format }
   label: string; values: number[]; unit: string; color: string; floor: number; height?: number; format?: (v: number) => string;
 }) {
   const fmt = format ?? ((v: number) => `${v.toFixed(1)}${unit}`);
+  // Many samples (an hour is 720) would be wider than the card: group them into at most 90 bars, keeping each group's peak.
+  const MAX_BARS = 90;
+  const bars = values.length <= MAX_BARS ? values : Array.from({ length: MAX_BARS }, (_, i) => {
+    const from = Math.floor((i * values.length) / MAX_BARS), to = Math.max(from + 1, Math.floor(((i + 1) * values.length) / MAX_BARS));
+    return Math.max(...values.slice(from, to));
+  });
   const peak = values.length ? Math.max(...values) : 0;
   const top = Math.max(floor, peak * 1.25);
   const last = values.length ? values[values.length - 1] : null;
@@ -28,11 +34,11 @@ function HistoryChart({ label, values, unit, color, floor, height = 96, format }
           {last !== null ? <>now <b style={{ color: 'var(--color-text-main)', fontWeight: 600 }}>{fmt(last)}</b> · peak {fmt(peak)}</> : 'no data'}
         </span>
       </div>
-      <div style={{ position: 'relative', height, display: 'flex', alignItems: 'flex-end', gap: '2px',
+      <div style={{ position: 'relative', height, width: '100%', minWidth: 0, overflow: 'hidden', display: 'flex', alignItems: 'flex-end', gap: '2px',
         backgroundImage: 'linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px)', backgroundSize: '100% 25%', borderBottom: '1px solid rgba(255,255,255,.06)' }}>
         <span style={{ position: 'absolute', top: 1, right: 2, fontSize: 10, color: 'var(--color-text-dim)', fontVariantNumeric: 'tabular-nums' }}>{fmt(top)}</span>
-        {values.map((v, i) => (
-          <div key={i} title={fmt(v)} style={{ flex: 1, minWidth: 1, height: `${Math.max(2, Math.min(100, (v / top) * 100))}%`, background: color, opacity: 0.8, borderRadius: '2px 2px 0 0' }} />
+        {bars.map((v, i) => (
+          <div key={i} title={fmt(v)} style={{ flex: '1 1 0', minWidth: 0, height: `${Math.max(2, Math.min(100, (v / top) * 100))}%`, background: color, opacity: 0.8, borderRadius: '2px 2px 0 0' }} />
         ))}
       </div>
     </div>
