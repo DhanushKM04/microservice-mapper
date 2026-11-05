@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { RotateCw, Search, Gauge, TerminalSquare, Settings2, ChevronDown, LogOut } from 'lucide-react';
 import type { GlobalStatus, Target } from '../types';
+import { StatusGuide } from './StatusGuide';
+import { FEED_MEANING } from './statusGuide';
 import { useModelStatus, learningText } from '../hooks/useModelStatus';
 import { useEngineMode } from '../hooks/useEngineMode';
 
@@ -167,7 +169,8 @@ export function TopBar({ status, targets, isConnected, lastUpdate, selectedProje
         </div>
       )}
 
-      <div className="mm-live" title={seen ? `Last sample ${new Date(seen).toLocaleString()}` : undefined}>
+      <StatusGuide />
+      <div className="mm-live" title={`${(FEED_MEANING[feed === 'OFFLINE' && !currentTarget ? 'DISCONNECTED' : feed] ?? FEED_MEANING.LIVE).text}${seen ? `\nLast sample ${new Date(seen).toLocaleString()}` : ''}`}>
         <i className={`mm-dot${feed === 'LIVE' ? ' on' : ''}`} style={{ background: feedColor, color: feedColor }} />
         <span style={{ color: 'var(--color-text-main)' }}>{feedLabel}</span>
         {seen && <span style={{ color: 'var(--color-text-dim)' }}>{new Date(seen).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>}

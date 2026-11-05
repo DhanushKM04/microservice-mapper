@@ -6,6 +6,7 @@ import { Scene3D } from './components/3d/Scene3D';
 import { InspectionPanel } from './components/InspectionPanel';
 import { GraphControls } from './components/GraphControls';
 import { useGraphData } from './hooks/useGraphData';
+import { useLiveFeed } from './hooks/useLiveFeed';
 import { EdgeInspectionPanel } from './components/EdgeInspectionPanel';
 import { TrafficControlPanel } from './components/TrafficControlPanel';
 import { TelemetryView } from './components/TelemetryView';
@@ -34,6 +35,7 @@ export default function App() {
     terminalLogs, sendTerminalCommand, reloadGraph
   } = useGraphData();
   
+  const liveEvents = useLiveFeed(nodes, edges, targets, isConnected);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('ALL');
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -47,7 +49,7 @@ export default function App() {
   const [isAwsPanelOpen, setIsAwsPanelOpen] = useState(false);
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [isTerminalVisible, setIsTerminalVisible] = useState(false);
-  const [terminalPosition, setTerminalPosition] = useState({ x: window.innerWidth - 340, y: window.innerHeight - 440 });
+  const [terminalPosition, setTerminalPosition] = useState({ x: Math.max(0, window.innerWidth - 560), y: Math.max(0, window.innerHeight - 520) });
   
   const [filters, setFilters] = useState<Record<string, boolean>>({
     all: true,
@@ -274,7 +276,7 @@ export default function App() {
    * closed, and a deliberate drag still wins inside the remaining space.
    */
   const INSPECTOR_WIDTH = 400;
-  const TERMINAL_WIDTH = 300;
+  const TERMINAL_WIDTH = Math.min(540, Math.max(300, window.innerWidth - 24));
   const isInspectorOpen = Boolean(selectedNodeData || selectedEdgeId);
   const terminalLeft = isInspectorOpen
     ? Math.min(
@@ -479,7 +481,7 @@ export default function App() {
         left: terminalLeft,
         top: terminalPosition.y,
         width: `${TERMINAL_WIDTH}px`,
-        height: isTerminalVisible ? '400px' : '40px',
+        height: isTerminalVisible ? `${Math.min(480, Math.max(300, window.innerHeight - 120))}px` : '40px',
         background: 'rgba(17, 19, 23, 0.97)',
                 border: '1px solid var(--color-border)',
         borderRadius: '12px',
@@ -496,7 +498,7 @@ export default function App() {
 
           const onMouseMove = (moveEvent: MouseEvent) => {
             setTerminalPosition({
-              x: Math.max(0, Math.min(moveEvent.clientX - startX, window.innerWidth - 300)),
+              x: Math.max(0, Math.min(moveEvent.clientX - startX, window.innerWidth - TERMINAL_WIDTH)),
               y: Math.max(0, Math.min(moveEvent.clientY - startY, window.innerHeight - 40))
             });
           };
@@ -529,7 +531,7 @@ export default function App() {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ color: 'var(--color-text-dim)', fontFamily: 'var(--font-mono)' }}>$</span>
-            <span style={{ fontSize: '12px', fontWeight: 550 }}>Terminal</span>
+            <span style={{ fontSize: '12px', fontWeight: 550 }}>Live terminal</span>
           </div>
           <span style={{ color: 'var(--color-text-muted)', fontSize: '10px' }}>{isTerminalVisible ? '▼' : '▲'}</span>
         </div>
@@ -541,6 +543,10 @@ export default function App() {
               logs={terminalLogs}
               onCommandSubmit={(cmd) => sendTerminalCommand(cmd, selectedProjectId)}
               isActive={true}
+              events={liveEvents}
+              services={nodes.map((n) => n.data as unknown as ServiceNode)}
+              targets={targets}
+              project={selectedProjectId}
             />
           </div>
         )}

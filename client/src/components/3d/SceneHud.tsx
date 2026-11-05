@@ -410,7 +410,7 @@ export function SceneHud({
               type="button"
               className={`scene-pill ${focusZone === z.id ? 'active' : ''}`}
               onClick={() => onFocusZone(z.id)}
-              title={`${z.services} services${z.alerts ? ` · ${z.alerts} need attention` : ''}`}
+              title={`${z.id}: ${z.services} services${z.alerts ? ` · ${z.alerts} need attention` : ' · all fine'}. The dot is its worst service: green = all healthy, amber = something degraded, red = something critical.`}
             >
               {z.id}
               <span

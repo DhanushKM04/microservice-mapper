@@ -1,12 +1,21 @@
 import { useState, useEffect, useRef } from 'react';
+import type { ServiceNode, Target } from '../types';
+import type { LiveEvent } from '../hooks/useLiveFeed';
+import { LiveTerminal } from './LiveTerminal';
 
 interface TerminalPanelProps {
   logs: string[];
   onCommandSubmit: (cmd: string) => void;
   isActive: boolean;
+  /** Live view: what is happening per project, built from the dashboard's own updates. */
+  events?: LiveEvent[];
+  services?: ServiceNode[];
+  targets?: Target[];
+  project?: string;
 }
 
-export function TerminalPanel({ logs, onCommandSubmit, isActive }: TerminalPanelProps) {
+export function TerminalPanel({ logs, onCommandSubmit, isActive, events, services, targets, project = 'ALL' }: TerminalPanelProps) {
+  const [mode, setMode] = useState<'live' | 'shell'>(events ? 'live' : 'shell');
   const [input, setInput] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -21,6 +30,13 @@ export function TerminalPanel({ logs, onCommandSubmit, isActive }: TerminalPanel
     }
   };
 
+  const tab = (m: 'live' | 'shell', label: string, hint: string) => (
+    <button onClick={() => setMode(m)} title={hint} style={{
+      background: mode === m ? 'rgba(138,180,255,.14)' : 'transparent', color: mode === m ? 'var(--color-text-main)' : 'var(--color-text-muted)',
+      border: '1px solid var(--color-border)', borderRadius: 6, padding: '2px 10px', fontFamily: 'var(--font-mono)', fontSize: 11.5, cursor: 'pointer',
+    }}>{label}</button>
+  );
+
   return (
     <div style={{
       display: 'flex',
@@ -33,6 +49,17 @@ export function TerminalPanel({ logs, onCommandSubmit, isActive }: TerminalPanel
       height: '100%',
       width: '100%'
     }}>
+      {events && (
+        <div style={{ display: 'flex', gap: 6, padding: '6px 14px', borderBottom: '1px solid var(--color-border)', alignItems: 'center' }}>
+          {tab('live', 'Live', 'What is happening right now, per project')}
+          {tab('shell', 'Shell', 'Run commands on the selected project\u2019s host over SSH')}
+          <span style={{ marginLeft: 'auto', color: 'var(--color-text-dim)', fontSize: 11 }}>{mode === 'live' ? (project === 'ALL' ? 'all projects' : project) : (project === 'ALL' ? 'pick a project' : `ssh \u2192 ${project}`)}</span>
+        </div>
+      )}
+      {events && mode === 'live' ? (
+        <div style={{ flex: 1, minHeight: 0 }}><LiveTerminal events={events} services={services ?? []} targets={targets ?? []} project={project} /></div>
+      ) : (
+      <>
 
       <div style={{
         flex: 1,
@@ -80,7 +107,7 @@ export function TerminalPanel({ logs, onCommandSubmit, isActive }: TerminalPanel
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Run a command on the remote host"
+            placeholder={project === 'ALL' ? 'Pick a project in the top bar, then run a command on its host' : `Run a command on ${project}`}
             style={{
               flex: 1,
               background: 'transparent',
@@ -92,6 +119,8 @@ export function TerminalPanel({ logs, onCommandSubmit, isActive }: TerminalPanel
             }}
           />
         </div>
+      )}
+      </>
       )}
     </div>
   );
