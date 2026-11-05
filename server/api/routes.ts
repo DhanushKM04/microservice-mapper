@@ -22,6 +22,7 @@ import { RULES_LINE } from '../algorithms/detection/scoring.js';
 import { tailCsvLines, readCsvHeader, fieldAt } from '../util/tailCsv.js';
 import { config } from '../config.js';
 import { Consoles } from '../labs/Consoles.js';
+import { readAgentLog } from '../util/agentLog.js';
 import { looksLikePrivateKey, saveTempKey, removeTempKey, listTempKeys } from '../util/tempKeys.js';
 import { assertSafeOutboundUrl, isLoopback, isSafeHost, isSafeKeyPath, isSafeTargetId, isSafeUser, rateLimit, tokenEquals } from '../util/security.js';
 
@@ -460,6 +461,9 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
     }
   });
 
+
+  // What the host agents are doing (SSH established, discovery results, warnings), for the Terminal's Live view.
+  router.get('/agent-log', (req, res) => { res.json(readAgentLog(Number(req.query.since) || 0)); });
 
   router.get('/status', (_req, res) => {
     const graph = graphStore.getGraph();

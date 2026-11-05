@@ -6,7 +6,7 @@ import { Scene3D } from './components/3d/Scene3D';
 import { InspectionPanel } from './components/InspectionPanel';
 import { GraphControls } from './components/GraphControls';
 import { useGraphData } from './hooks/useGraphData';
-import { useLiveFeed } from './hooks/useLiveFeed';
+import { useLiveFeed, useAgentLog } from './hooks/useLiveFeed';
 import { EdgeInspectionPanel } from './components/EdgeInspectionPanel';
 import { TrafficControlPanel } from './components/TrafficControlPanel';
 import { TelemetryView } from './components/TelemetryView';
@@ -35,7 +35,9 @@ export default function App() {
     terminalLogs, sendTerminalCommand, reloadGraph
   } = useGraphData();
   
-  const liveEvents = useLiveFeed(nodes, edges, targets, isConnected);
+  const dashboardEvents = useLiveFeed(nodes, edges, targets, isConnected);
+  const agentEvents = useAgentLog();
+  const liveEvents = useMemo(() => [...dashboardEvents, ...agentEvents].sort((a, b) => a.t - b.t || a.id - b.id), [dashboardEvents, agentEvents]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('ALL');
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');

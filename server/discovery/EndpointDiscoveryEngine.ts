@@ -1,3 +1,4 @@
+import { recordAgentLog } from '../util/agentLog.js';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -59,6 +60,7 @@ class TargetAgent {
   private recoveryTimer: NodeJS.Timeout | null = null;
   private rediscoveryTimer: NodeJS.Timeout | null = null;
   private lastEagerRediscovery = 0;
+  private lastPollSummary = 0;
   private recovering = false;
   private dead = false;
   private discoveredServices: any[] = [];
@@ -103,6 +105,7 @@ class TargetAgent {
 
   private log(msg: string) {
     console.log(msg);
+    recordAgentLog(msg, this.targetId);
     if (this.wsManager) this.wsManager.broadcast('TERMINAL_LOG', msg);
   }
 
@@ -302,7 +305,8 @@ class TargetAgent {
       if (this.onTopologyDiscovered) {
         this.onTopologyDiscovered(this.targetId, formattedServices, formattedDeps);
       }
-      this.log(`[Agent:${this.targetId}] Discovery done - ${result.services.length} services found.`);
+      const publicCount = result.services.filter((svc: any) => svc.ports.some((p: any) => p.hostPort !== undefined)).length;
+      this.log(`[Agent:${this.targetId}] Discovery done - ${result.services.length} services found (${publicCount} publish a port, ${result.dependencies.length} dependencies declared).`);
       return result.services.length;
   }
 
@@ -311,6 +315,7 @@ class TargetAgent {
     try {
       this.log(`[Agent:${this.targetId}] Establishing SSH connection...`);
       const conn = await this.connManager!.getConnection();
+      this.log(`[Agent:${this.targetId}] SSH connection established to ${this.sshUser}@${this.ec2Ip}`);
 
       // Before discovery, so anything brought back is discovered as part of
       // this cycle rather than waiting for the next one.
@@ -517,6 +522,11 @@ class TargetAgent {
       try {
         collector.setConnection(currentConn);
         const metricsRes = await collector.collectOnce(this.discoveredServices);
+        // One line a minute, so the Terminal shows the agent is alive and what it is seeing, without a line per 5-second sample.
+        if (Date.now() - this.lastPollSummary > 60_000) {
+          this.lastPollSummary = Date.now();
+          this.log(`[Agent:${this.targetId}] Polling: ${metricsRes.samples.length} containers sampled, ${metricsRes.observedEdges.length} links observed, ${metricsRes.interactions.length} requests read from logs.`);
+        }
         // These used to be dropped on the floor here - the block was an
         // empty `// Log warnings but continue`. That is the other half of
         // why a permanent TCP-scan failure went unnoticed for so long: the

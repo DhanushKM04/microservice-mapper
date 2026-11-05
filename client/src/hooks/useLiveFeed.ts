@@ -97,3 +97,30 @@ export function useLiveFeed(nodes: Node[], edges: Edge[], targets: Target[], isC
 
   return events;
 }
+
+
+/** What the host agents are doing (SSH established, discovery results, warnings), read from the server's in-memory agent log. */
+export function useAgentLog(): LiveEvent[] {
+  const [events, setEvents] = useState<LiveEvent[]>([]);
+  const since = useRef(0);
+  useEffect(() => {
+    let stop = false;
+    const tick = async () => {
+      try {
+        const r = await fetch(`/api/agent-log?since=${since.current}`);
+        if (r.ok) {
+          const j: { entries: { id: number; t: number; project: string; tone: LiveEvent['tone']; text: string }[]; last: number } = await r.json();
+          if (j.last < since.current) since.current = 0;       // the server restarted: start over
+          else if (j.entries.length) {
+            since.current = j.last;
+            setEvents((e) => [...e, ...j.entries.map((x) => ({ id: 1_000_000_000 + x.id, t: x.t, project: x.project, tone: x.tone, text: `agent  ${x.text}` }))].slice(-MAX));
+          }
+        }
+      } catch { /* the server is not reachable right now; try again */ }
+      if (!stop) timer = window.setTimeout(tick, 3000);
+    };
+    let timer = window.setTimeout(tick, 0);
+    return () => { stop = true; window.clearTimeout(timer); };
+  }, []);
+  return events;
+}
