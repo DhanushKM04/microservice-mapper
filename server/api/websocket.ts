@@ -60,8 +60,14 @@ export class WebSocketManager {
 
   private handleTerminalExec(ws: WebSocket, data: { cmd: string, ip?: string, key?: string, targetId?: string }) {
     if (!data || typeof data.cmd !== 'string' || !data.cmd) return;
-    if (['0', 'off', 'false', 'no'].includes((process.env.MAPPER_TERMINAL ?? '').toLowerCase())) {
+    // MAPPER_TERMINAL: off = no terminal; hosts = only ssh sessions to the saved projects (no shell on this server); anything else = on.
+    const termMode = (process.env.MAPPER_TERMINAL ?? '').toLowerCase();
+    if (['0', 'off', 'false', 'no'].includes(termMode)) {
       ws.send(JSON.stringify({ type: 'TERMINAL_LOG', data: '\n[The terminal is switched off on this server (MAPPER_TERMINAL=off).]\n' }));
+      return;
+    }
+    if (termMode === 'hosts' && (!data.targetId || data.targetId === 'ALL') && !this.sessions.has(ws)) {
+      ws.send(JSON.stringify({ type: 'TERMINAL_LOG', data: '\n[Pick a project first (top bar). On this server the terminal opens a session on that project\u2019s host, not on the mapper itself.]\n' }));
       return;
     }
     if (data.cmd.length > 4096 || data.cmd.includes('\0')) return;
@@ -118,6 +124,10 @@ export class WebSocketManager {
           }
         }
 
+        if (termMode === 'hosts' && spawnCmd !== 'ssh') {
+          ws.send(JSON.stringify({ type: 'TERMINAL_LOG', data: '\n[That project has no host or key saved, and this server does not open a local shell.]\n' }));
+          return;
+        }
         session = spawn(spawnCmd, spawnArgs, {
           shell: false,
           stdio: ['pipe', 'pipe', 'pipe']

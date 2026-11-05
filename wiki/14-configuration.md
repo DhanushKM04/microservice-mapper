@@ -25,7 +25,7 @@ Override any value with an environment variable. The server reads only its envir
 | `HOST` | `127.0.0.1` | Address the server listens on. Even on `0.0.0.0`, every route except `/api/ingest` still answers this machine only |
 | `MAPPER_ALLOW_REMOTE` | off | Set to `1` only behind something that authenticates people: it lets other machines use the whole API and the terminal |
 | `MAPPER_ALLOWED_ORIGINS` | none | Comma-separated extra web origins allowed to call the API (pages on localhost are always allowed) |
-| `MAPPER_TERMINAL` | on | `off` disables the embedded terminal |
+| `MAPPER_TERMINAL` | on | `off` disables the embedded terminal; `hosts` allows only ssh sessions to the saved projects, never a shell on the mapper's own machine (the deployed installs use this) |
 | `MAPPER_HOSTKEY_CHECK` | on | SSH host keys are pinned on first contact (`data/known_hosts.json`) and a changed key is refused. `off` disables the check |
 | `PYTHON` | `python3`, or `python` on Windows | Interpreter for the ML collector, scorer and retraining. On Windows `python3` is at most a Microsoft Store stub |
 

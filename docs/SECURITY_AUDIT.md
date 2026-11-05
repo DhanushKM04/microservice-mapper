@@ -31,7 +31,7 @@ run of the real server against each attack (see the end).
 
 | Severity | Problem | Fix |
 |---|---|---|
-| **Critical** | The WebSocket opened a local `bash` shell for anyone who could reach port 3001, and for any web page open in the operator's browser (browsers do not apply CORS to WebSockets) | Handshake checks the client address, the `Origin` and the `Host`; the server listens on 127.0.0.1 by default; `MAPPER_TERMINAL=off` disables the terminal |
+| **Critical** | The WebSocket opened a local `bash` shell for anyone who could reach port 3001, and for any web page open in the operator's browser (browsers do not apply CORS to WebSockets) | Handshake checks the client address, the `Origin` and the `Host`; the server listens on 127.0.0.1 by default; `MAPPER_TERMINAL=hosts (ssh sessions to saved projects only) or off` disables the terminal |
 | **High** | `cors()` was open to every website, so a page the operator visited could drive the whole API (start load, save hosts, read key paths) | CORS allow-list (pages on localhost and `MAPPER_ALLOWED_ORIGINS`); every `/api` route except ingest refuses other machines, foreign origins and foreign `Host` headers (DNS rebinding) |
 | **High** | Host, user and key values from the request reached the `ssh` command line (an address such as `-oProxyCommand=...` is an option, not a host) | Validated when saved and again before use |
 | **High** | Dependencies: critical `proxy-addr`, high `body-parser`, `@grpc/grpc-js`, `follow-redirects` | `npm audit fix` in the server, traffic generator and collector: 0 remaining there except one moderate `uuid` advisory that is not reachable (see below) |
