@@ -7,7 +7,14 @@ $SUDO cp "$APP_DIR/client/public/updating.html" /var/www/html/updating.html
 sed "s#__APP_DIR__#${APP_DIR}#g" "$APP_DIR/deploy/nginx-locations.conf" | $SUDO tee /etc/nginx/mapper-locations.conf >/dev/null
 DOMAIN="$(cat /etc/mapper-domain 2>/dev/null || true)"
 {
-  cat "$APP_DIR/deploy/nginx.conf"
+  if [ -n "$DOMAIN" ] && $SUDO test -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem"; then
+    # With a certificate, plain http only redirects to https. Browsers on some networks (corporate or ISP proxies) strip the WebSocket upgrade
+    # from unencrypted http, which is what carries the live data and the Shell tab: the page loads but both stay dead. Collectors may still
+    # post to /api/ingest over http, and the certificate challenge stays reachable.
+    sed "0,/include \/etc\/nginx\/mapper-locations.conf;/s##location ^~ /.well-known/acme-challenge/ { root /var/www/html; }\n    location /api/ingest { proxy_pass http://127.0.0.1:3001; proxy_set_header Host \$host; client_max_body_size 10m; }\n    location / { return 301 https://$DOMAIN\$request_uri; }#" "$APP_DIR/deploy/nginx.conf"
+  else
+    cat "$APP_DIR/deploy/nginx.conf"
+  fi
   if [ -n "$DOMAIN" ] && $SUDO test -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem"; then
     cat <<TLS
 server {
