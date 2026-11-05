@@ -12,6 +12,33 @@ interface TelemetryViewProps {
   embedded?: boolean;
 }
 
+/** One history chart: bars scaled to the data (not to 0..100), with the latest and peak values, so a quiet service still shows its shape. */
+function HistoryChart({ label, values, unit, color, floor, height = 96, format }: {
+  label: string; values: number[]; unit: string; color: string; floor: number; height?: number; format?: (v: number) => string;
+}) {
+  const fmt = format ?? ((v: number) => `${v.toFixed(1)}${unit}`);
+  const peak = values.length ? Math.max(...values) : 0;
+  const top = Math.max(floor, peak * 1.25);
+  const last = values.length ? values[values.length - 1] : null;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+        <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>{label}</span>
+        <span style={{ fontSize: '11.5px', color: 'var(--color-text-dim)', fontVariantNumeric: 'tabular-nums' }}>
+          {last !== null ? <>now <b style={{ color: 'var(--color-text-main)', fontWeight: 600 }}>{fmt(last)}</b> · peak {fmt(peak)}</> : 'no data'}
+        </span>
+      </div>
+      <div style={{ position: 'relative', height, display: 'flex', alignItems: 'flex-end', gap: '2px',
+        backgroundImage: 'linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px)', backgroundSize: '100% 25%', borderBottom: '1px solid rgba(255,255,255,.06)' }}>
+        <span style={{ position: 'absolute', top: 1, right: 2, fontSize: 10, color: 'var(--color-text-dim)', fontVariantNumeric: 'tabular-nums' }}>{fmt(top)}</span>
+        {values.map((v, i) => (
+          <div key={i} title={fmt(v)} style={{ flex: 1, minWidth: 1, height: `${Math.max(2, Math.min(100, (v / top) * 100))}%`, background: color, opacity: 0.8, borderRadius: '2px 2px 0 0' }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function TelemetryView({ nodes, edges: _edges, selectedProject, embedded = false }: TelemetryViewProps) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [timeRange, setTimeRange] = useState<'5m' | '15m' | '30m' | '1h'>('15m');
@@ -418,45 +445,32 @@ export function TelemetryView({ nodes, edges: _edges, selectedProject, embedded 
                 </div>
               </div>
 
-              {/* CPU history chart */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>CPU load (%)</div>
-                <div style={{
-                  height: '150px', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
-                  backgroundImage: 'linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px)',
-                  backgroundSize: '100% 25%',
-                  borderBottom: '1px solid rgba(255,255,255,.05)',
-                }}>
-                  {history.length > 0 ? (
-                    <div style={{ flex: 1, display: 'flex', alignItems: 'flex-end', gap: '3px' }}>
-                      {history.map((h, idx) => {
-                        const val = Math.min((h.cpu || 0), 100);
-                        return (
-                          <div key={idx} style={{ flex: 1, height: '100%', display: 'flex', alignItems: 'flex-end' }}>
-                            <div
-                              style={{
-                                width: '100%',
-                                height: `${Math.max(val, 2)}%`,
-                                background: 'var(--color-accent-cyan)',
-                                opacity: 0.75,
-                                borderRadius: '2px 2px 0 0',
-                                transition: 'height 0.3s'
-                              }}
-                              title={`CPU: ${val.toFixed(1)}%`}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '6px', textAlign: 'center' }}>
-                      <Activity size={20} strokeWidth={1.75} color="var(--color-text-dim)" />
-                      <div style={{ fontSize: '13px', color: 'var(--color-text-main)' }}>No history yet</div>
-                      <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Telemetry appears after the first samples are collected</div>
-                    </div>
-                  )}
+              {/* History charts: CPU, memory, network, and request metrics when a source supplies them */}
+              {history.length > 0 ? (() => {
+                const num_ = (f: (h: MetricSnapshot) => number | null | undefined) => history.map((h) => f(h)).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+                const rate = (f: (h: MetricSnapshot) => number | undefined) => history.slice(1).map((h, i) => Math.max(0, ((f(h) ?? 0) - (f(history[i]) ?? 0)) / 5));   // cumulative bytes -> bytes per second (5 s apart)
+                const kb = (v: number) => (v >= 1048576 ? `${(v / 1048576).toFixed(1)} MB/s` : v >= 1024 ? `${(v / 1024).toFixed(1)} KB/s` : `${Math.round(v)} B/s`);
+                const lat = num_((h) => h.p95Latency ?? h.latency);
+                const rps = num_((h) => h.requestRate);
+                const err = num_((h) => (typeof h.errorRate === 'number' ? h.errorRate * 100 : null));
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    <HistoryChart label="CPU load (%)" values={num_((h) => Math.min(h.cpu ?? 0, 100))} unit="%" color="var(--color-accent-cyan)" floor={10} />
+                    <HistoryChart label="Memory (%)" values={num_((h) => h.memoryPercent ?? 0)} unit="%" color="#b4a5ff" floor={10} />
+                    <HistoryChart label="Network in (per second)" values={rate((h) => h.networkRx ?? 0)} unit="" color="#5ec4a4" floor={1024} format={kb} />
+                    <HistoryChart label="Network out (per second)" values={rate((h) => h.networkTx ?? 0)} unit="" color="#e8a33d" floor={1024} format={kb} />
+                    {rps.length > 1 && <HistoryChart label="Requests per second" values={rps} unit="/s" color="#8ab4ff" floor={1} />}
+                    {lat.length > 1 && <HistoryChart label="Latency p95 (ms)" values={lat} unit=" ms" color="#ef8f5f" floor={50} format={(v) => `${Math.round(v)} ms`} />}
+                    {err.length > 1 && <HistoryChart label="Errors (%)" values={err} unit="%" color="#ef5f67" floor={1} />}
+                  </div>
+                );
+              })() : (
+                <div style={{ flex: 1, minHeight: 180, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '6px', textAlign: 'center' }}>
+                  <Activity size={20} strokeWidth={1.75} color="var(--color-text-dim)" />
+                  <div style={{ fontSize: '13px', color: 'var(--color-text-main)' }}>No history yet</div>
+                  <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Telemetry appears after the first samples are collected</div>
                 </div>
-              </div>
+              )}
 
               {/* Quick metadata list */}
               <div style={{ display: 'flex', flexDirection: 'column', fontSize: '12.5px', marginTop: 'auto' }}>
