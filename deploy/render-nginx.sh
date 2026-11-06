@@ -27,7 +27,20 @@ server {
 }
 TLS
   fi
-  bash "$APP_DIR/deploy/console-proxies.sh" 127.0.0.1
+  if [ -n "$DOMAIN" ] && $SUDO test -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem"; then
+    # The Consoles page links to https://<domain>:<port> when the dashboard is opened over https, so these ports must speak TLS too.
+    # As plain http they answered, but every https link failed with a protocol error (Grafana, Prometheus and FaultLab "not opening").
+    bash "$APP_DIR/deploy/console-proxies.sh" 127.0.0.1 | DOMAIN="$DOMAIN" python3 -c '
+import os, re, sys
+d = os.environ["DOMAIN"]
+t = sys.stdin.read()
+t = re.sub(r"^(\s*)listen (\d+);", lambda m: f"{m.group(1)}listen {m.group(2)} ssl;\n{m.group(1)}ssl_certificate /etc/letsencrypt/live/{d}/fullchain.pem;\n{m.group(1)}ssl_certificate_key /etc/letsencrypt/live/{d}/privkey.pem;\n{m.group(1)}ssl_protocols TLSv1.2 TLSv1.3;", t, flags=re.M)
+t = t.replace("return 302 http://$host/login", "return 302 https://$host/login")
+t = t.replace("\x27http://$host:", "\x27$scheme://$host:")
+sys.stdout.write(t)'
+  else
+    bash "$APP_DIR/deploy/console-proxies.sh" 127.0.0.1
+  fi
 } | $SUDO tee /etc/nginx/sites-available/mapper >/dev/null
 $SUDO ln -sf /etc/nginx/sites-available/mapper /etc/nginx/sites-enabled/mapper
 $SUDO rm -f /etc/nginx/sites-enabled/default
