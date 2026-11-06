@@ -18,6 +18,7 @@ function resolveKeyPath(keyPath: string): string {
 export class WebSocketManager {
   private wss: WebSocketServer;
   private sessions: Map<WebSocket, ChildProcess> = new Map();
+  private quiet = new WeakSet<ChildProcess>();
 
   constructor(server: HttpServer) {
     // The handshake is where a web page from another site would try to reach the terminal: browsers do not apply CORS to
@@ -144,9 +145,11 @@ export class WebSocketManager {
         });
 
         session.stdout?.on('data', (out) => {
-          const str = out.toString();
+          // Drop the end-of-command marker with its exit code (it used to leave the bare number behind) and the one-off echo of the
+          // quiet-mode setup line that the remote terminal prints before it switches its own echo off.
+          const str = out.toString().replace(/[^\n]*(?:stty -echo|PROMPT_COMMAND='')[^\n]*\n?/g, '');
           if (str.includes(SENTINEL)) {
-            const cleanStr = str.replace(new RegExp(`${SENTINEL}.*?\\n?`, 'g'), '');
+            const cleanStr = str.replace(new RegExp(`${SENTINEL}\\d*\\r?\\n?`, 'g'), '');
             if (cleanStr) ws.send(JSON.stringify({ type: 'TERMINAL_LOG', data: cleanStr }));
           } else {
             ws.send(JSON.stringify({ type: 'TERMINAL_LOG', data: str }));
@@ -163,8 +166,14 @@ export class WebSocketManager {
         });
       }
 
-      ws.send(JSON.stringify({ type: 'TERMINAL_LOG', data: `\n> ${data.cmd}` }));
-      
+      // The dashboard prints "$ <command>" itself. The remote terminal used to echo the command a second time and print its prompt and the
+      // end-of-command marker, so every command appeared three times with a stray "echo $?". Turn the remote echo and prompt off once per
+      // session instead (the first command of a session carries the setup).
+      if (session.stdin && !session.stdin.destroyed && !this.quiet.has(session)) {
+        this.quiet.add(session);
+        session.stdin.write(`stty -echo 2>/dev/null; PS1=''; PS2=''; PROMPT_COMMAND=''\n`);
+      }
+
       if (session.stdin && !session.stdin.destroyed) {
         session.stdin.write(`${data.cmd}\n`);
         session.stdin.write(`echo ${SENTINEL}$?\n`);
