@@ -87,6 +87,8 @@ export interface TelemetrySourceConfig {
     /** Reached from the target host itself over SSH, so localhost is normal
      *  and no port needs opening in the security group. */
     url?: string;
+    /** Rate window in seconds (default 90). A Prometheus that receives metrics only every 60 s (the OpenTelemetry demo) needs about 240. */
+    windowSec?: number;
   };
   traceBackend?: {
     enabled: boolean;

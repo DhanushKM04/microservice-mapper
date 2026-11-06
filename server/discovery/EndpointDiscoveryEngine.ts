@@ -466,7 +466,7 @@ class TargetAgent {
       if (this.prometheusUnavailableReason) return empty;
 
       // 90 s, not 300: a window of five minutes kept a link red for five minutes after the fault had ended.
-      const snapshot = await this.prometheus.collect(90);
+      const snapshot = await this.prometheus.collect(Math.max(60, Math.min(600, Number(promCfg.windowSec) || 90)));
       for (const warn of snapshot.warnings) {
         if (this.seenWarnings.has(warn)) continue;
         this.seenWarnings.add(warn);
