@@ -49,12 +49,21 @@ interface PromResult {
  * guessing seconds-vs-milliseconds silently produces numbers 1000x wrong,
  * which would look plausible and be entirely false.
  */
-const DURATION_FAMILIES: { base: string; toMs: number }[] = [
+interface DurationFamily {
+  base: string; toMs: number;
+  /** Extra label matchers for every query (span metrics hold client, internal and server spans together). */
+  selector?: string;
+  /** Matcher for a failed request, when it is not an HTTP 5xx (span metrics mark failures with status_code="STATUS_CODE_ERROR"). */
+  errorSelector?: string;
+}
+const DURATION_FAMILIES: DurationFamily[] = [
   { base: 'http_server_request_duration_seconds', toMs: 1000 },
   { base: 'http_server_duration_milliseconds', toMs: 1 },
   { base: 'http_server_duration_seconds', toMs: 1000 },
   { base: 'rpc_server_duration_milliseconds', toMs: 1 },
   { base: 'rpc_server_duration_seconds', toMs: 1000 },
+  // The OpenTelemetry demo's collector turns traces into these (spanmetrics connector). Server spans only, so a request is counted once.
+  { base: 'traces_span_metrics_duration_milliseconds', toMs: 1, selector: 'span_kind="SPAN_KIND_SERVER"', errorSelector: 'status_code="STATUS_CODE_ERROR"' },
 ];
 
 /** Labels that carry the service name, again varying by OTel version. */
@@ -66,7 +75,7 @@ const STATUS_LABELS = ['http_response_status_code', 'http_status_code', 'status_
 export class PrometheusSource implements TelemetrySource {
   readonly kind: MetricSourceKind = 'prometheus';
 
-  private durationFamily: { base: string; toMs: number } | null = null;
+  private durationFamily: DurationFamily | null = null;
   private serviceLabel: string | null = null;
   private statusLabel: string | null = null;
 
@@ -118,7 +127,18 @@ export class PrometheusSource implements TelemetrySource {
       }
 
       // Which duration family does this target actually emit?
-      this.durationFamily = DURATION_FAMILIES.find(f => names.includes(`${f.base}_bucket`)) ?? null;
+      // Several families can exist at once and some cover only one service or hold only old data (an app that stopped exporting).
+      // Choose the one that saw requests from the most services in the last 10 minutes; an idle target falls back to the first that exists.
+      const present = DURATION_FAMILIES.filter(f => names.includes(`${f.base}_bucket`));
+      let active: DurationFamily | undefined, best = 0;
+      for (const f of present) {
+        try {
+          const rows = await this.query(`count(sum by (service_name) (increase(${f.base}_count${f.selector ? `{${f.selector}}` : ''}[10m]) > 0))`);
+          const n = rows.length > 0 ? Number(rows[0].value?.[1]) : 0;
+          if (n > best) { best = n; active = f; }
+        } catch { /* try the next family */ }
+      }
+      this.durationFamily = active ?? present[0] ?? null;
       if (!this.durationFamily) {
         return {
           kind: this.kind,
@@ -169,6 +189,7 @@ export class PrometheusSource implements TelemetrySource {
     }
 
     const svc = this.serviceLabel;
+    const sel = family.selector ? `{${family.selector}}` : '';
     const win = `${Math.max(60, Math.round(windowSec))}s`;
     const byService = new Map<string, ServiceRequestMetrics>();
 
@@ -183,7 +204,7 @@ export class PrometheusSource implements TelemetrySource {
 
     // --- latency quantiles -------------------------------------------------
     for (const [q, field] of [[0.5, 'latencyP50Ms'], [0.95, 'latencyP95Ms'], [0.99, 'latencyP99Ms']] as const) {
-      const expr = `histogram_quantile(${q}, sum by (${svc}, le) (rate(${family.base}_bucket[${win}])))`;
+      const expr = `histogram_quantile(${q}, sum by (${svc}, le) (rate(${family.base}_bucket${sel}[${win}])))`;
       try {
         for (const row of await this.query(expr)) {
           const name = row.metric[svc];
@@ -201,7 +222,7 @@ export class PrometheusSource implements TelemetrySource {
 
     // --- request rate ------------------------------------------------------
     try {
-      const expr = `sum by (${svc}) (rate(${family.base}_count[${win}]))`;
+      const expr = `sum by (${svc}) (rate(${family.base}_count${sel}[${win}]))`;
       for (const row of await this.query(expr)) {
         const name = row.metric[svc];
         const value = Number(row.value?.[1]);
@@ -213,10 +234,11 @@ export class PrometheusSource implements TelemetrySource {
     }
 
     // --- error rate --------------------------------------------------------
-    if (this.statusLabel) {
+    if (this.statusLabel || family.errorSelector) {
       const status = this.statusLabel;
       try {
-        const errExpr = `sum by (${svc}) (rate(${family.base}_count{${status}=~"5.."}[${win}]))`;
+        const errMatch = family.errorSelector ? `{${[family.selector, family.errorSelector].filter(Boolean).join(',')}}` : `{${status}=~"5.."}`;
+        const errExpr = `sum by (${svc}) (rate(${family.base}_count${errMatch}[${win}]))`;
         const errors = new Map<string, number>();
         for (const row of await this.query(errExpr)) {
           const name = row.metric[svc];
@@ -237,6 +259,9 @@ export class PrometheusSource implements TelemetrySource {
     } else {
       warnings.push('no status-code label found; error rate unavailable');
     }
+
+    // Nothing came back: the family chosen at probe time may not be the live one. Choose again on the next collection.
+    if (byService.size === 0) this.durationFamily = null;
 
     return {
       services: Array.from(byService.values()),
