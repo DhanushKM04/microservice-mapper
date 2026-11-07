@@ -134,6 +134,32 @@ export class Consoles {
     return { ok: true, message: 'tunnels open' };
   }
 
+  /**
+   * Keeps the tunnels open without anyone pressing the button. On a deployed server the tunnels are children of the mapper's own process,
+   * so every restart or update of the server closed them and the Consoles links (Grafana, Prometheus, and the FaultLab panel that injects
+   * faults) answered 502 until someone pressed "Open tunnels" again. Every minute, and shortly after start, any project that has tunnels
+   * and none open gets them opened. Switched on by MAPPER_AUTO_TUNNELS=1, which the installer sets on a deployed server.
+   */
+  startKeepAlive(): void {
+    if (process.env.MAPPER_AUTO_TUNNELS !== '1') return;
+    let busy = false;
+    const tick = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        for (const h of await this.list()) {
+          if (!h.hasTunnels || h.tunnelUp) continue;
+          const r = await this.open(h.targetId);
+          console.log(`[CONSOLES] tunnels for ${h.targetId}: ${r.ok ? 'reopened' : `not opened (${r.message})`}`);
+        }
+      } catch (e: any) {
+        console.warn('[CONSOLES] keep-alive pass failed:', e?.message ?? e);
+      } finally { busy = false; }
+    };
+    setTimeout(tick, 20_000).unref();
+    setInterval(tick, 60_000).unref();
+  }
+
   async close(targetId: string): Promise<{ ok: boolean }> {
     if (!SAFE.test(targetId)) return { ok: false };
     if (await tunnelUp(targetId)) await run('ssh', ['-S', sock(targetId), '-O', 'exit', 'x'], 4000);

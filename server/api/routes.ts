@@ -1389,6 +1389,7 @@ export function createRouter(graphStore: GraphStore, wsManager?: WebSocketManage
       try { const u = new URL(trafficController?.resolveBaseUrl(targetId) ?? ''); return Number(u.port) || (u.protocol === 'https:' ? 443 : 80); } catch { return 80; }
     },
   );
+  consoles.startKeepAlive();
   router.get('/consoles', async (req, res) => { res.json(await consoles.list({ host: req.headers.host, proto: String(req.headers['x-forwarded-proto'] ?? '') })); });
   router.post('/consoles/:targetId/open', async (req, res) => { res.json(await consoles.open(req.params.targetId)); });
   router.post('/consoles/:targetId/close', async (req, res) => { res.json(await consoles.close(req.params.targetId)); });
