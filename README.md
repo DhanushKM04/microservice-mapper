@@ -307,14 +307,4 @@ Full technical documentation lives in **[wiki/](./wiki/README.md)**: start at it
 - **Linux targets only** - `/proc/net/tcp` is Linux-specific
 - **No auto-retraining** - ML models must be retrained (from the ML page or by hand) as data accumulates
 - **Single backend instance** - no built-in clustering
-
----
-
-## Contact
-
-- **GitHub Issues**: https://github.com/Royson-salis-18/microservice-mapper/issues
-- **Email**: roysonsalis2005@gmail.com
-
----
-
-*Royson Salis - September 2026*
+-----------------
